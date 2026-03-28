@@ -19,6 +19,11 @@ mkdir -p "$MACOS" "$RESOURCES"
 # Copy binary
 cp ".build/release/$APP_NAME" "$MACOS/$APP_NAME"
 
+# Copy app icon
+if [ -f "Assets/AppIcon.icns" ]; then
+    cp "Assets/AppIcon.icns" "$RESOURCES/AppIcon.icns"
+fi
+
 # Create Info.plist
 cat > "$CONTENTS/Info.plist" << 'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -43,6 +48,8 @@ cat > "$CONTENTS/Info.plist" << 'PLIST'
     <string>14.0</string>
     <key>LSUIElement</key>
     <true/>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>NSHighResolutionCapable</key>
     <true/>
 </dict>
