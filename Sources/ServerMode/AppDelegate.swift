@@ -115,32 +115,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func showFirstLaunchSetup() {
         let alert = NSAlert()
         alert.messageText = "Welcome to ServerMode"
-        alert.informativeText = """
-        ServerMode needs two things to work:
-
-        1. Sudo access — for pmset, systemsetup, launchctl, and Screen Sharing controls. Clicking "Set Up" will open Terminal to configure this (requires your admin password once).
-
-        2. Full Disk Access — needed for toggling Remote Login (SSH). After the sudo setup, go to:
-        System Settings > Privacy & Security > Full Disk Access
-        and add ServerMode.
-
-        You only need to do this once.
-        """
-        alert.addButton(withTitle: "Set Up Now")
+        alert.informativeText = "ServerMode needs passwordless sudo access to toggle sleep settings, Screen Sharing, and SSH.\n\nClicking \"Set Up\" will ask for your admin password once to configure this. You only need to do this once."
+        alert.addButton(withTitle: "Set Up")
         alert.addButton(withTitle: "Later")
         alert.alertStyle = .informational
 
         let response = alert.runModal()
         if response == .alertFirstButtonReturn {
             runSudoersSetup()
-
-            // After sudo setup, open Full Disk Access settings
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-                if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
-                    NSWorkspace.shared.open(url)
-                }
-            }
-
             UserDefaults.standard.set(true, forKey: "setupComplete")
         }
     }
@@ -149,7 +131,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Use "do shell script ... with administrator privileges" for native macOS password dialog
         let sudoersContent = [
             "%admin ALL=(ALL) NOPASSWD: /usr/bin/pmset",
-            "%admin ALL=(ALL) NOPASSWD: /usr/sbin/systemsetup",
             "%admin ALL=(ALL) NOPASSWD: /bin/launchctl",
             "%admin ALL=(ALL) NOPASSWD: /System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/Resources/kickstart"
         ].joined(separator: "\\n")

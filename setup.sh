@@ -4,14 +4,13 @@ set -euo pipefail
 echo "ServerMode — One-Time Setup"
 echo "============================"
 echo ""
-echo "This will add passwordless sudo rules for pmset, systemsetup, launchctl, and kickstart."
+echo "This will add passwordless sudo rules for pmset, launchctl, and kickstart."
 echo "You will be prompted for your admin password once."
 echo ""
 
 # Create sudoers file
 SUDOERS_FILE="/etc/sudoers.d/servermode"
 SUDOERS_CONTENT="%admin ALL=(ALL) NOPASSWD: /usr/bin/pmset
-%admin ALL=(ALL) NOPASSWD: /usr/sbin/systemsetup
 %admin ALL=(ALL) NOPASSWD: /bin/launchctl
 %admin ALL=(ALL) NOPASSWD: /System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/Resources/kickstart"
 

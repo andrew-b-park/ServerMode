@@ -122,8 +122,13 @@ final class ServerModeManager {
     }
 
     private func detectRemoteLogin() {
-        let result = ShellHelper.run("/usr/sbin/systemsetup -getremotelogin", sudo: true)
-        isRemoteLoginOn = result.output.contains("On")
+        // Check SSH daemon via launchctl (same as screen sharing)
+        let result = ShellHelper.run("/bin/launchctl print system 2>/dev/null | /usr/bin/grep '\"com.openssh.sshd\"'")
+        if result.success && !result.output.isEmpty {
+            isRemoteLoginOn = result.output.contains("enabled")
+        } else {
+            isRemoteLoginOn = false
+        }
     }
 
     private func detectTailscale() {
@@ -255,27 +260,17 @@ final class ServerModeManager {
     }
 
     func toggleRemoteLogin() {
-        // Requires Full Disk Access for the app
+        // Use launchctl to toggle SSH daemon — no Full Disk Access needed
         let result: ShellResult
         if isRemoteLoginOn {
-            result = ShellHelper.run("echo yes | /usr/sbin/systemsetup -setremotelogin off", sudo: true)
+            result = ShellHelper.run("/bin/launchctl unload -w /System/Library/LaunchDaemons/ssh.plist", sudo: true)
         } else {
-            result = ShellHelper.run("/usr/sbin/systemsetup -setremotelogin on", sudo: true)
+            result = ShellHelper.run("/bin/launchctl load -w /System/Library/LaunchDaemons/ssh.plist", sudo: true)
         }
         if !result.success {
-            if result.output.contains("Full Disk Access") {
-                errorMessage = "SSH toggle needs Full Disk Access — add ServerMode in Settings > Privacy"
-            } else {
-                handleCommandFailure(result, context: "Remote Login")
-            }
+            handleCommandFailure(result, context: "Remote Login")
         }
         refreshState()
-    }
-
-    func openSharingSettings() {
-        if let url = URL(string: "x-apple.systempreferences:com.apple.Sharing-Settings.extension") {
-            NSWorkspace.shared.open(url)
-        }
     }
 
     func toggleCaffeinate() {
