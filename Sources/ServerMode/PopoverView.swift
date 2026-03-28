@@ -72,26 +72,27 @@ struct PopoverView: View {
             // Services
             sectionHeader("Services")
 
-            // Remote Management: read-only, click opens Settings
-            if manager.isRemoteManagementOn {
-                Button(action: { manager.openSharingSettings() }) {
-                    HStack {
-                        Text("Remote Management")
-                            .font(.system(size: 13))
-                        Spacer()
-                        Text("On")
-                            .font(.system(size: 13))
-                            .foregroundStyle(.green)
-                        Image(systemName: "arrow.up.forward")
-                            .font(.system(size: 9, weight: .semibold))
-                            .foregroundStyle(.tertiary)
-                    }
-                    .contentShape(Rectangle())
+            // Remote Management — click to open Settings (kickstart causes admin prompts)
+            Button(action: { manager.openRemoteManagementSettings() }) {
+                HStack {
+                    Text("Remote Management")
+                        .font(.system(size: 13))
+                    Spacer()
+                    Text(manager.isRemoteManagementOn ? "On" : "Off")
+                        .font(.system(size: 13))
+                        .foregroundStyle(manager.isRemoteManagementOn ? .green : .secondary)
+                    Image(systemName: "arrow.up.forward")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(.tertiary)
                 }
-                .buttonStyle(.plain)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 4)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 3)
 
+            // Screen Sharing — locked when RM is on, toggleable when off
+            if manager.isRemoteManagementOn {
                 lockedServiceRow("Screen Sharing")
             } else {
                 serviceRow("Screen Sharing", isOn: manager.isScreenSharingOn) {

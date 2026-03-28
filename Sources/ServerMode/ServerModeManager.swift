@@ -122,10 +122,6 @@ final class ServerModeManager {
         } else {
             isScreenSharingOn = false
         }
-        // When Remote Management is ON, Screen Sharing follows it
-        if isRemoteManagementOn {
-            isScreenSharingOn = true
-        }
     }
 
     private func detectRemoteLogin() {
@@ -197,92 +193,76 @@ final class ServerModeManager {
         case on, off, error
     }
 
-    // MARK: - Toggle Actions (all run async to avoid beach ball)
-
-    private func runAsync(_ work: @escaping () -> Void) {
-        DispatchQueue.global(qos: .userInitiated).async {
-            work()
-            DispatchQueue.main.async { [weak self] in
-                self?.refreshState()
-            }
-        }
-    }
+    // MARK: - Toggle Actions
 
     func toggleServerMode() {
-        let turningOn = !isServerModeOn
-        // Optimistic UI update
-        isServerModeOn = turningOn
-        if turningOn { serverModeStartDate = Date() } else { serverModeStartDate = nil }
-
-        runAsync { [weak self] in
-            let cmd = turningOn
+        let turnOn = !isServerModeOn
+        runInBackground {
+            self.errorMessage = nil
+            let cmd = turnOn
                 ? "/usr/bin/pmset -a sleep 0 disablesleep 1 displaysleep 10 disksleep 0 hibernatemode 0 womp 1 autorestart 1 ttyskeepawake 1 powernap 0 proximitywake 0"
                 : "/usr/bin/pmset -a sleep 1 disablesleep 0 displaysleep 10 disksleep 10 hibernatemode 3 womp 1 autorestart 0 ttyskeepawake 1 powernap 1 proximitywake 1"
             let result = ShellHelper.run(cmd, sudo: true)
             if !result.success {
-                DispatchQueue.main.async {
-                    self?.handleCommandFailure(result, context: "pmset")
-                }
+                self.handleCommandFailure(result, context: "pmset")
             }
-            DispatchQueue.main.async {
-                self?.persistState()
-            }
+            self.isServerModeOn = turnOn
+            self.serverModeStartDate = turnOn ? Date() : nil
+            self.persistState()
+            self.refreshState()
         }
     }
 
     func toggleScreenSharing() {
         guard !isRemoteManagementOn else { return }
-        let turningOn = !isScreenSharingOn
-        isScreenSharingOn = turningOn
-
-        runAsync {
-            let cmd = turningOn
+        let turnOn = !isScreenSharingOn
+        runInBackground {
+            let cmd = turnOn
                 ? "/bin/launchctl load -w /System/Library/LaunchDaemons/com.apple.screensharing.plist"
                 : "/bin/launchctl unload -w /System/Library/LaunchDaemons/com.apple.screensharing.plist"
             let result = ShellHelper.run(cmd, sudo: true)
             if !result.success {
-                DispatchQueue.main.async { [weak self] in
-                    self?.handleCommandFailure(result, context: "Screen Sharing")
-                }
+                self.handleCommandFailure(result, context: "Screen Sharing")
             }
+            self.refreshState()
         }
     }
 
     func toggleRemoteLogin() {
-        let turningOn = !isRemoteLoginOn
-        isRemoteLoginOn = turningOn
-
-        runAsync {
-            let cmd = turningOn
+        let turnOn = !isRemoteLoginOn
+        runInBackground {
+            let cmd = turnOn
                 ? "/bin/launchctl load -w /System/Library/LaunchDaemons/ssh.plist"
                 : "/bin/launchctl unload -w /System/Library/LaunchDaemons/ssh.plist"
             let result = ShellHelper.run(cmd, sudo: true)
             if !result.success {
-                DispatchQueue.main.async { [weak self] in
-                    self?.handleCommandFailure(result, context: "Remote Login")
-                }
+                self.handleCommandFailure(result, context: "Remote Login")
             }
+            self.refreshState()
         }
     }
 
     func toggleCaffeinate() {
-        let turningOn = !isCaffeinateRunning
-        isCaffeinateRunning = turningOn
-
-        if turningOn {
-            startCaffeinate()
-        } else {
+        if isCaffeinateRunning {
             stopCaffeinate()
+            isCaffeinateRunning = false
+        } else {
+            startCaffeinate()
         }
         persistState()
-        // No async needed — caffeinate is a local process, not a shell command
     }
 
     func openTailscale() {
         ShellHelper.run("/usr/bin/open -a Tailscale")
     }
 
-    func openSharingSettings() {
+    private func runInBackground(_ work: @escaping () -> Void) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            work()
+        }
+    }
+
+    func openRemoteManagementSettings() {
         ShellHelper.run("/usr/bin/open 'x-apple.systempreferences:com.apple.Sharing-Settings.extension'")
     }
 
