@@ -57,9 +57,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func computeIconCanvasSize() {
         let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .medium)
-        let filledSize = NSImage(systemSymbolName: "square.2.layers.3d.fill", accessibilityDescription: nil)?
+        let filledSize = NSImage(systemSymbolName: "togglepower", accessibilityDescription: nil)?
             .withSymbolConfiguration(config)?.size ?? .zero
-        let outlineSize = NSImage(systemSymbolName: "square.2.layers.3d", accessibilityDescription: nil)?
+        let outlineSize = NSImage(systemSymbolName: "poweroff", accessibilityDescription: nil)?
             .withSymbolConfiguration(config)?.size ?? .zero
         iconCanvasSize = NSSize(
             width: max(filledSize.width, outlineSize.width),
@@ -73,8 +73,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let canvas = iconCanvasSize else { return }
 
         let symbolName = manager.menuBarState == .on
-            ? "square.2.layers.3d.fill"
-            : "square.2.layers.3d"
+            ? "togglepower"
+            : "poweroff"
 
         let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .medium)
         if let original = NSImage(systemSymbolName: symbolName, accessibilityDescription: "ServerMode")?.withSymbolConfiguration(config) {
