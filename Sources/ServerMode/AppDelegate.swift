@@ -245,7 +245,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         // Tailscale
         if manager.tailscaleStatus == "Connected" {
-            ShellHelper.run("/usr/bin/killall Tailscale")
+            ShellHelper.run("/opt/homebrew/bin/tailscale down 2>/dev/null || /usr/local/bin/tailscale down 2>/dev/null")
         }
     }
 

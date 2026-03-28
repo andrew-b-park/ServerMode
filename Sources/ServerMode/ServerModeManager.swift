@@ -218,7 +218,7 @@ final class ServerModeManager {
             }
 
             if self.tailscaleStatus != "Connected" {
-                ShellHelper.run("/usr/bin/open -a Tailscale")
+                ShellHelper.run("/opt/homebrew/bin/tailscale up 2>/dev/null || /usr/local/bin/tailscale up 2>/dev/null")
             }
 
             DispatchQueue.main.async {
@@ -253,7 +253,7 @@ final class ServerModeManager {
             }
 
             if self.tailscaleStatus == "Connected" {
-                ShellHelper.run("/usr/bin/killall Tailscale")
+                ShellHelper.run("/opt/homebrew/bin/tailscale down 2>/dev/null || /usr/local/bin/tailscale down 2>/dev/null")
             }
 
             DispatchQueue.main.async {
@@ -336,7 +336,7 @@ final class ServerModeManager {
     }
 
     func openTailscale() {
-        ShellHelper.run("/usr/bin/open -a Tailscale")
+        ShellHelper.run("/opt/homebrew/bin/tailscale up 2>/dev/null || /usr/local/bin/tailscale up 2>/dev/null")
     }
 
     // MARK: - Helpers
