@@ -281,7 +281,7 @@ final class ServerModeManager {
 
             // Tailscale — quit app to stop
             if self.tailscaleStatus == "Connected" {
-                ShellHelper.run("/usr/bin/osascript -e 'tell application \"Tailscale\" to quit'")
+                ShellHelper.run("/usr/bin/killall Tailscale")
             }
 
             self.serverModeStartDate = nil
