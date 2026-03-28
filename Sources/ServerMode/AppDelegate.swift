@@ -156,8 +156,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             alert.alertStyle = .warning
 
             if alert.runModal() == .alertFirstButtonReturn {
-                runSudoersUninstall()
-                NSApp.terminate(nil)
+                // Turn off all services BEFORE removing sudo access
+                if manager.isServerModeOn || manager.isPmsetSleepDisabled {
+                    manager.toggleServerMode()
+                }
+                // Wait for services to stop, then remove sudoers and quit
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                    self.runSudoersUninstall()
+                    NSApp.terminate(nil)
+                }
             }
         } else {
             showFirstLaunchSetup()
