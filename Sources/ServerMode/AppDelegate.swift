@@ -63,7 +63,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             symbolName = "square.2.layers.3d"
         }
 
-        let config = NSImage.SymbolConfiguration(pointSize: 16, weight: .medium)
+        let config = NSImage.SymbolConfiguration(pointSize: 15, weight: .medium)
         if let original = NSImage(systemSymbolName: symbolName, accessibilityDescription: "ServerMode")?.withSymbolConfiguration(config) {
             // Draw into a slightly larger canvas to prevent clipping
             let padding: CGFloat = 3
