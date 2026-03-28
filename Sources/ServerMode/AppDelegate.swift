@@ -6,13 +6,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
     private var popover: NSPopover!
     let manager = ServerModeManager()
-    private var observation: Any?
+    private var iconTimer: Timer?
+    private var lastIconState: ServerModeManager.MenuBarState?
+    private var iconCanvasSize: NSSize?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // Hide dock icon — menu bar only
         NSApp.setActivationPolicy(.accessory)
 
-        // Create status item
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
 
         if let button = statusItem.button {
@@ -21,7 +21,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             button.target = self
         }
 
-        // Create popover
         popover = NSPopover()
         popover.contentSize = NSSize(width: 260, height: 320)
         popover.behavior = .transient
@@ -33,21 +32,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             })
         )
 
-        // Observe manager state to update icon
-        startObserving()
+        startIconPolling()
 
-        // Check sudo access and prompt if needed
         if !isSudoersInstalled() {
             manager.needsSudoSetup = true
             showFirstLaunchSetup()
         }
     }
 
-    private var iconTimer: Timer?
-    private var lastIconState: ServerModeManager.MenuBarState?
+    // MARK: - Icon
 
-    private func startObserving() {
-        // Poll icon state frequently to catch rapid toggles
+    private func startIconPolling() {
         iconTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             DispatchQueue.main.async {
                 guard let self else { return }
@@ -60,15 +55,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private var iconCanvasSize: NSSize?
-
     private func computeIconCanvasSize() {
         let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .medium)
         let filledSize = NSImage(systemSymbolName: "square.2.layers.3d.fill", accessibilityDescription: nil)?
             .withSymbolConfiguration(config)?.size ?? .zero
         let outlineSize = NSImage(systemSymbolName: "square.2.layers.3d", accessibilityDescription: nil)?
             .withSymbolConfiguration(config)?.size ?? .zero
-        // Use the larger of the two so both fit without shifting
         iconCanvasSize = NSSize(
             width: max(filledSize.width, outlineSize.width),
             height: max(filledSize.height, outlineSize.height)
@@ -77,23 +69,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func updateMenuBarIcon() {
         guard let button = statusItem.button else { return }
-
         if iconCanvasSize == nil { computeIconCanvasSize() }
         guard let canvas = iconCanvasSize else { return }
 
-        let state = manager.menuBarState
-        let symbolName: String
-        switch state {
-        case .on:
-            symbolName = "square.2.layers.3d.fill"
-        case .off, .error:
-            symbolName = "square.2.layers.3d"
-        }
+        let symbolName = manager.menuBarState == .on
+            ? "square.2.layers.3d.fill"
+            : "square.2.layers.3d"
 
         let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .medium)
         if let original = NSImage(systemSymbolName: symbolName, accessibilityDescription: "ServerMode")?.withSymbolConfiguration(config) {
-            // Fixed-size canvas — center the symbol so switching variants doesn't shift
-            // No extra padding — match other menu bar icons
             let fixedImage = NSImage(size: canvas, flipped: false) { _ in
                 let x = (canvas.width - original.size.width) / 2
                 let y = (canvas.height - original.size.height) / 2
@@ -103,10 +87,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             fixedImage.isTemplate = true
             button.image = fixedImage
         }
-        // Remove any title to prevent extra spacing
         button.title = ""
         button.imagePosition = .imageOnly
     }
+
+    // MARK: - Popover
 
     @objc private func togglePopover() {
         guard let button = statusItem.button else { return }
@@ -115,17 +100,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else {
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
             NSApp.activate(ignoringOtherApps: true)
-            // Refresh after popover renders so it opens instantly
             DispatchQueue.main.async { [weak self] in
                 self?.manager.refreshState()
             }
         }
     }
 
+    // MARK: - Quit
+
     private func handleQuit() {
-        if manager.isServerModeOn {
+        if manager.isPmsetSleepDisabled {
             let alert = NSAlert()
-            alert.messageText = "Server mode is still ON"
+            alert.messageText = "Sleep prevention is still active"
             alert.informativeText = "Turn off before quitting?"
             alert.addButton(withTitle: "Turn Off & Quit")
             alert.addButton(withTitle: "Quit Anyway")
@@ -136,26 +122,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             switch response {
             case .alertFirstButtonReturn:
                 manager.toggleServerMode()
-                NSApp.terminate(nil)
+                // Give background work a moment to complete
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                    NSApp.terminate(nil)
+                }
             case .alertSecondButtonReturn:
                 NSApp.terminate(nil)
             default:
-                break // Cancel
+                break
             }
         } else {
             NSApp.terminate(nil)
         }
     }
 
-    // MARK: - First Launch Setup
-
-    private func isSetupComplete() -> Bool {
-        UserDefaults.standard.bool(forKey: "setupComplete")
-    }
+    // MARK: - Setup
 
     func handleSetupButton() {
         if isSudoersInstalled() {
-            // Uninstall
             let alert = NSAlert()
             alert.messageText = "Uninstall sudo access?"
             alert.informativeText = "This will remove the passwordless sudo rules for ServerMode. Toggles will stop working until you set up again."
@@ -163,15 +147,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             alert.addButton(withTitle: "Cancel")
             alert.alertStyle = .warning
 
-            let response = alert.runModal()
-            if response == .alertFirstButtonReturn {
+            if alert.runModal() == .alertFirstButtonReturn {
                 runSudoersUninstall()
-                UserDefaults.standard.set(false, forKey: "setupComplete")
                 manager.needsSudoSetup = true
                 manager.refreshState()
             }
         } else {
-            // Install
             showFirstLaunchSetup()
         }
     }
@@ -184,10 +165,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.addButton(withTitle: "Later")
         alert.alertStyle = .informational
 
-        let response = alert.runModal()
-        if response == .alertFirstButtonReturn {
+        if alert.runModal() == .alertFirstButtonReturn {
             runSudoersSetup()
-            UserDefaults.standard.set(true, forKey: "setupComplete")
             manager.needsSudoSetup = false
             manager.refreshState()
         }
@@ -199,7 +178,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func runSudoersSetup() {
-        // Write sudoers content to a temp file, then move it with admin privileges
         let lines = [
             "%admin ALL=(ALL) NOPASSWD: /usr/bin/pmset",
             "%admin ALL=(ALL) NOPASSWD: /bin/launchctl",
@@ -211,11 +189,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         do {
             try content.write(toFile: tmpPath, atomically: true, encoding: .utf8)
         } catch {
-            manager.errorMessage = "Setup failed: couldn't write temp file"
+            manager.errorMessage = "Setup failed"
             return
         }
 
-        let shellCmd = "cp \(tmpPath) /etc/sudoers.d/servermode && chmod 440 /etc/sudoers.d/servermode && rm -f \(tmpPath)"
+        let shellCmd = "cp '\(tmpPath)' /etc/sudoers.d/servermode && chmod 440 /etc/sudoers.d/servermode && rm -f '\(tmpPath)'"
         let script = "do shell script \"\(shellCmd)\" with administrator privileges"
 
         let process = Process()
@@ -225,9 +203,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         do {
             try process.run()
             process.waitUntilExit()
-            if process.terminationStatus == 0 {
-                manager.refreshState()
-            } else {
+            if process.terminationStatus != 0 {
                 manager.errorMessage = "Setup failed"
             }
         } catch {
@@ -236,13 +212,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func runSudoersUninstall() {
-        let shellCmd = "rm -f /etc/sudoers.d/servermode"
-        let script = "do shell script \"\(shellCmd)\" with administrator privileges"
-
+        let script = "do shell script \"rm -f /etc/sudoers.d/servermode\" with administrator privileges"
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
         process.arguments = ["-e", script]
-
         do {
             try process.run()
             process.waitUntilExit()

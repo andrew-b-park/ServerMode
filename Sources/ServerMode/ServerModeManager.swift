@@ -4,7 +4,7 @@ import SwiftUI
 
 @Observable
 final class ServerModeManager {
-    // MARK: - Published State
+    // MARK: - State
     var isPmsetSleepDisabled = false
     var isCaffeinateRunning = false
     var isScreenSharingOn = false
@@ -18,10 +18,14 @@ final class ServerModeManager {
     var needsSudoSetup = false
     var isRemoteManagementToggling = false
 
-    /// Server Mode is ON when ALL core services are active
     var isServerModeOn: Bool {
         isPmsetSleepDisabled && isRemoteManagementOn && isRemoteLoginOn && isCaffeinateRunning && tailscaleStatus == "Connected"
     }
+
+    // MARK: - Constants
+    private static let pmsetOnCmd = "/usr/bin/pmset -a sleep 0 disablesleep 1 displaysleep 10 disksleep 0 hibernatemode 0 womp 1 autorestart 1 ttyskeepawake 1 powernap 0 proximitywake 0"
+    private static let pmsetOffCmd = "/usr/bin/pmset -a sleep 1 disablesleep 0 displaysleep 10 disksleep 10 hibernatemode 3 womp 1 autorestart 0 ttyskeepawake 1 powernap 1 proximitywake 1"
+    private static let kickstartPath = "/System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/Resources/kickstart"
 
     // MARK: - Internal
     private var caffeinatePID: Int32?
@@ -82,7 +86,8 @@ final class ServerModeManager {
         detectRemoteLogin()
         detectTailscale()
         detectBattery()
-        // Sync uptime tracking based on sleep prevention
+
+        // Sync uptime tracking
         if isPmsetSleepDisabled && serverModeStartDate == nil {
             serverModeStartDate = Date()
             persistState()
@@ -101,13 +106,14 @@ final class ServerModeManager {
 
     private func detectCaffeinate() {
         let result = ShellHelper.run("/usr/bin/pgrep caffeinate")
+        let wasRunning = isCaffeinateRunning
         isCaffeinateRunning = result.success && !result.output.isEmpty
         if isCaffeinateRunning {
             if caffeinatePID == nil, let pid = Int32(result.output.components(separatedBy: "\n").first ?? "") {
                 caffeinatePID = pid
                 persistState()
             }
-        } else {
+        } else if wasRunning {
             caffeinatePID = nil
             caffeinateProcess = nil
             persistState()
@@ -121,20 +127,12 @@ final class ServerModeManager {
 
     private func detectScreenSharing() {
         let result = ShellHelper.run("/bin/launchctl print system 2>/dev/null | /usr/bin/grep '\"com.apple.screensharing\"'")
-        if result.success && !result.output.isEmpty {
-            isScreenSharingOn = result.output.contains("enabled")
-        } else {
-            isScreenSharingOn = false
-        }
+        isScreenSharingOn = result.success && result.output.contains("enabled")
     }
 
     private func detectRemoteLogin() {
         let result = ShellHelper.run("/bin/launchctl print system 2>/dev/null | /usr/bin/grep '\"com.openssh.sshd\"'")
-        if result.success && !result.output.isEmpty {
-            isRemoteLoginOn = result.output.contains("enabled")
-        } else {
-            isRemoteLoginOn = false
-        }
+        isRemoteLoginOn = result.success && result.output.contains("enabled")
     }
 
     private func detectTailscale() {
@@ -150,20 +148,14 @@ final class ServerModeManager {
 
     private func detectBattery() {
         let result = ShellHelper.run("/usr/bin/pmset -g batt")
-        if result.success {
-            let output = result.output
-            if let range = output.range(of: #"\d+%"#, options: .regularExpression) {
-                batteryPercent = String(output[range])
-            }
-            let onAC = output.contains("AC attached") || output.contains("AC Power")
-            let notCharging = output.contains("not charging")
-            if onAC && notCharging {
-                batteryLimit = batteryPercent
-            } else if onAC && output.contains("charging") {
-                if batteryLimit == "—" || batteryLimit == batteryPercent {
-                    batteryLimit = "—"
-                }
-            }
+        guard result.success else { return }
+        let output = result.output
+        if let range = output.range(of: #"\d+%"#, options: .regularExpression) {
+            batteryPercent = String(output[range])
+        }
+        let onAC = output.contains("AC attached") || output.contains("AC Power")
+        if onAC && output.contains("not charging") {
+            batteryLimit = batteryPercent
         }
     }
 
@@ -207,86 +199,68 @@ final class ServerModeManager {
 
     private func turnOnEverything() {
         errorMessage = nil
-        let kickstart = "/System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/Resources/kickstart"
+        if !isCaffeinateRunning { startCaffeinate() }
 
-        // Start caffeinate immediately (no shell needed)
-        if !isCaffeinateRunning {
-            startCaffeinate()
-        }
+        runInBackground { [self] in
+            let pmset = ShellHelper.run(Self.pmsetOnCmd, sudo: true)
+            if !pmset.success { self.handleFailure(pmset, context: "pmset") }
 
-        runInBackground {
-            // pmset
-            let pmset = ShellHelper.run(
-                "/usr/bin/pmset -a sleep 0 disablesleep 1 displaysleep 10 disksleep 0 hibernatemode 0 womp 1 autorestart 1 ttyskeepawake 1 powernap 0 proximitywake 0",
-                sudo: true
-            )
-            if !pmset.success { self.handleCommandFailure(pmset, context: "pmset") }
-
-            // SSH
             if !self.isRemoteLoginOn {
                 let ssh = ShellHelper.run("/bin/launchctl load -w /System/Library/LaunchDaemons/ssh.plist", sudo: true)
-                if !ssh.success { self.handleCommandFailure(ssh, context: "SSH") }
+                if !ssh.success { self.handleFailure(ssh, context: "SSH") }
             }
 
-            // Remote Management (may trigger macOS prompt)
             if !self.isRemoteManagementOn {
-                self.isRemoteManagementToggling = true
-                let rm = ShellHelper.run("\(kickstart) -activate", sudo: true)
+                DispatchQueue.main.async { self.isRemoteManagementToggling = true }
+                let rm = ShellHelper.run("\(Self.kickstartPath) -activate", sudo: true)
                 DispatchQueue.main.async { self.isRemoteManagementToggling = false }
-                if !rm.success { self.handleCommandFailure(rm, context: "Remote Management") }
+                if !rm.success { self.handleFailure(rm, context: "Remote Management") }
             }
 
-            // Tailscale — open app to start
             if self.tailscaleStatus != "Connected" {
                 ShellHelper.run("/usr/bin/open -a Tailscale")
             }
 
-            self.serverModeStartDate = Date()
-            self.persistState()
-            self.refreshState()
+            DispatchQueue.main.async {
+                self.serverModeStartDate = Date()
+                self.persistState()
+                self.refreshState()
+            }
         }
     }
 
     private func turnOffEverything() {
         errorMessage = nil
-        let kickstart = "/System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/Resources/kickstart"
-
-        // Stop caffeinate immediately
         if isCaffeinateRunning {
             stopCaffeinate()
             isCaffeinateRunning = false
         }
 
-        runInBackground {
-            // pmset
-            let pmset = ShellHelper.run(
-                "/usr/bin/pmset -a sleep 1 disablesleep 0 displaysleep 10 disksleep 10 hibernatemode 3 womp 1 autorestart 0 ttyskeepawake 1 powernap 1 proximitywake 1",
-                sudo: true
-            )
-            if !pmset.success { self.handleCommandFailure(pmset, context: "pmset") }
+        runInBackground { [self] in
+            let pmset = ShellHelper.run(Self.pmsetOffCmd, sudo: true)
+            if !pmset.success { self.handleFailure(pmset, context: "pmset") }
 
-            // SSH
             if self.isRemoteLoginOn {
                 let ssh = ShellHelper.run("/bin/launchctl unload -w /System/Library/LaunchDaemons/ssh.plist", sudo: true)
-                if !ssh.success { self.handleCommandFailure(ssh, context: "SSH") }
+                if !ssh.success { self.handleFailure(ssh, context: "SSH") }
             }
 
-            // Remote Management
             if self.isRemoteManagementOn {
-                self.isRemoteManagementToggling = true
-                let rm = ShellHelper.run("\(kickstart) -deactivate", sudo: true)
+                DispatchQueue.main.async { self.isRemoteManagementToggling = true }
+                let rm = ShellHelper.run("\(Self.kickstartPath) -deactivate", sudo: true)
                 DispatchQueue.main.async { self.isRemoteManagementToggling = false }
-                if !rm.success { self.handleCommandFailure(rm, context: "Remote Management") }
+                if !rm.success { self.handleFailure(rm, context: "Remote Management") }
             }
 
-            // Tailscale — quit app to stop
             if self.tailscaleStatus == "Connected" {
                 ShellHelper.run("/usr/bin/killall Tailscale")
             }
 
-            self.serverModeStartDate = nil
-            self.persistState()
-            self.refreshState()
+            DispatchQueue.main.async {
+                self.serverModeStartDate = nil
+                self.persistState()
+                self.refreshState()
+            }
         }
     }
 
@@ -295,14 +269,9 @@ final class ServerModeManager {
     func togglePmset() {
         let turnOn = !isPmsetSleepDisabled
         runInBackground {
-            let cmd = turnOn
-                ? "/usr/bin/pmset -a sleep 0 disablesleep 1 displaysleep 10 disksleep 0 hibernatemode 0 womp 1 autorestart 1 ttyskeepawake 1 powernap 0 proximitywake 0"
-                : "/usr/bin/pmset -a sleep 1 disablesleep 0 displaysleep 10 disksleep 10 hibernatemode 3 womp 1 autorestart 0 ttyskeepawake 1 powernap 1 proximitywake 1"
-            let result = ShellHelper.run(cmd, sudo: true)
-            if !result.success {
-                self.handleCommandFailure(result, context: "pmset")
-            }
-            self.refreshState()
+            let result = ShellHelper.run(turnOn ? Self.pmsetOnCmd : Self.pmsetOffCmd, sudo: true)
+            if !result.success { self.handleFailure(result, context: "pmset") }
+            DispatchQueue.main.async { self.refreshState() }
         }
     }
 
@@ -314,10 +283,8 @@ final class ServerModeManager {
                 ? "/bin/launchctl load -w /System/Library/LaunchDaemons/com.apple.screensharing.plist"
                 : "/bin/launchctl unload -w /System/Library/LaunchDaemons/com.apple.screensharing.plist"
             let result = ShellHelper.run(cmd, sudo: true)
-            if !result.success {
-                self.handleCommandFailure(result, context: "Screen Sharing")
-            }
-            self.refreshState()
+            if !result.success { self.handleFailure(result, context: "Screen Sharing") }
+            DispatchQueue.main.async { self.refreshState() }
         }
     }
 
@@ -328,10 +295,8 @@ final class ServerModeManager {
                 ? "/bin/launchctl load -w /System/Library/LaunchDaemons/ssh.plist"
                 : "/bin/launchctl unload -w /System/Library/LaunchDaemons/ssh.plist"
             let result = ShellHelper.run(cmd, sudo: true)
-            if !result.success {
-                self.handleCommandFailure(result, context: "Remote Login")
-            }
-            self.refreshState()
+            if !result.success { self.handleFailure(result, context: "Remote Login") }
+            DispatchQueue.main.async { self.refreshState() }
         }
     }
 
@@ -348,19 +313,16 @@ final class ServerModeManager {
     func toggleRemoteManagement() {
         let turnOn = !isRemoteManagementOn
         isRemoteManagementToggling = true
-        isRemoteManagementOn = turnOn  // Optimistic UI
+        isRemoteManagementOn = turnOn
         runInBackground {
-            let kickstart = "/System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/Resources/kickstart"
-            let result: ShellResult
-            if turnOn {
-                result = ShellHelper.run("\(kickstart) -activate", sudo: true)
-            } else {
-                result = ShellHelper.run("\(kickstart) -deactivate", sudo: true)
-            }
+            let result = ShellHelper.run(
+                turnOn ? "\(Self.kickstartPath) -activate" : "\(Self.kickstartPath) -deactivate",
+                sudo: true
+            )
             DispatchQueue.main.async {
                 self.isRemoteManagementToggling = false
                 if !result.success {
-                    self.isRemoteManagementOn = !turnOn  // Revert
+                    self.isRemoteManagementOn = !turnOn
                     self.errorMessage = "Remote Management: denied"
                     DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
                         if self.errorMessage == "Remote Management: denied" {
@@ -380,9 +342,7 @@ final class ServerModeManager {
     // MARK: - Helpers
 
     private func runInBackground(_ work: @escaping () -> Void) {
-        DispatchQueue.global(qos: .userInitiated).async {
-            work()
-        }
+        DispatchQueue.global(qos: .userInitiated).async { work() }
     }
 
     private func startCaffeinate() {
@@ -413,16 +373,8 @@ final class ServerModeManager {
         caffeinatePID = nil
     }
 
-    // MARK: - Sudo Check
-
-    private func isSudoFailure(_ result: ShellResult) -> Bool {
-        result.output.contains("password is required") ||
-        result.output.contains("a]password") ||
-        result.output.contains("Sorry, try again")
-    }
-
-    private func handleCommandFailure(_ result: ShellResult, context: String) {
-        if isSudoFailure(result) {
+    private func handleFailure(_ result: ShellResult, context: String) {
+        if result.output.contains("password is required") || result.output.contains("Sorry, try again") {
             needsSudoSetup = true
             errorMessage = "Sudo access needed"
         } else {
@@ -431,15 +383,15 @@ final class ServerModeManager {
         logError("\(context) failed: \(result.output)")
     }
 
-    // MARK: - Logging
-
     private func logError(_ message: String) {
         let logPath = NSHomeDirectory() + "/Library/Logs/ServerMode.log"
         let timestamp = ISO8601DateFormatter().string(from: Date())
         let entry = "[\(timestamp)] \(message)\n"
         if let handle = FileHandle(forWritingAtPath: logPath) {
             handle.seekToEndOfFile()
-            handle.write(entry.data(using: .utf8)!)
+            if let data = entry.data(using: .utf8) {
+                handle.write(data)
+            }
             handle.closeFile()
         } else {
             FileManager.default.createFile(atPath: logPath, contents: entry.data(using: .utf8))

@@ -20,29 +20,15 @@ enum ShellHelper {
 
         do {
             try process.run()
-            process.waitUntilExit()
         } catch {
             return ShellResult(output: error.localizedDescription, exitCode: -1)
         }
 
+        // Read pipe BEFORE waitUntilExit to avoid deadlock if output fills the buffer
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+
         let output = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return ShellResult(output: output, exitCode: process.terminationStatus)
-    }
-
-    /// Launch a background process directly (no shell wrapper), return its PID
-    static func launchDirect(_ executable: String, arguments: [String] = []) -> Int32? {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: executable)
-        process.arguments = arguments
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-
-        do {
-            try process.run()
-            return process.processIdentifier
-        } catch {
-            return nil
-        }
     }
 }
