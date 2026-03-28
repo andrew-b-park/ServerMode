@@ -42,30 +42,16 @@ struct PopoverView: View {
             // Status
             sectionHeader("Status")
 
-            // Tailscale — click to connect/disconnect
-            Button(action: { manager.toggleTailscale() }) {
-                HStack {
-                    Text("Tailscale")
-                        .font(.system(size: 13))
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Text(manager.tailscaleStatus)
-                        .font(.system(size: 13))
-                        .foregroundStyle(manager.tailscaleStatus == "Connected" ? .green :
-                                        manager.tailscaleStatus == "Stopped" ? .orange : .red)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 4)
-
             statusRow("Battery", value: "\(manager.batteryPercent) / \(manager.batteryLimit)")
 
             Divider().padding(.horizontal, 8)
 
             // Services
             sectionHeader("Services")
+
+            serviceRow("Tailscale", isOn: manager.tailscaleStatus == "Connected") {
+                manager.toggleTailscale()
+            }
 
             serviceRow("Prevent Sleep", isOn: manager.isPmsetSleepDisabled) {
                 manager.togglePmset()
