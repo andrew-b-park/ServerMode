@@ -3,6 +3,7 @@ import SwiftUI
 struct PopoverView: View {
     @Bindable var manager: ServerModeManager
     var quitAction: () -> Void
+    var setupAction: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -111,13 +112,22 @@ struct PopoverView: View {
 
             Divider().padding(.horizontal, 8)
 
-            Button(action: quitAction) {
-                Text("Quit ServerMode")
-                    .font(.system(size: 13))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
+            HStack {
+                Button(action: quitAction) {
+                    Text("Quit")
+                        .font(.system(size: 13))
+                }
+                .buttonStyle(.plain)
+
+                Spacer()
+
+                Button(action: { setupAction?() }) {
+                    Text("Setup")
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
         }

@@ -28,6 +28,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         popover.contentViewController = NSHostingController(
             rootView: PopoverView(manager: manager, quitAction: { [weak self] in
                 self?.handleQuit()
+            }, setupAction: { [weak self] in
+                self?.showFirstLaunchSetup()
             })
         )
 
