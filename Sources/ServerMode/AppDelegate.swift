@@ -108,6 +108,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: - Quit
 
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if manager.isPmsetSleepDisabled {
+            handleQuit()
+            return .terminateCancel
+        }
+        return .terminateNow
+    }
+
     private func handleQuit() {
         if manager.isPmsetSleepDisabled {
             let alert = NSAlert()
