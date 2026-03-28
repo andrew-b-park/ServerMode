@@ -149,8 +149,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
             if alert.runModal() == .alertFirstButtonReturn {
                 runSudoersUninstall()
-                manager.needsSudoSetup = true
-                manager.refreshState()
+                NSApp.terminate(nil)
             }
         } else {
             showFirstLaunchSetup()
