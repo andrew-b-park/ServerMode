@@ -178,8 +178,8 @@ final class ServerModeManager {
 
     var menuBarState: MenuBarState {
         if errorMessage != nil { return .error }
-        if isPmsetSleepDisabled && tailscaleStatus == "Disconnected" { return .error }
-        return isPmsetSleepDisabled ? .on : .off
+        if isServerModeOn && tailscaleStatus == "Disconnected" { return .error }
+        return isServerModeOn ? .on : .off
     }
 
     enum MenuBarState: Equatable {
