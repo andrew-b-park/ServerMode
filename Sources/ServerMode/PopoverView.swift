@@ -72,6 +72,10 @@ struct PopoverView: View {
             // Services
             sectionHeader("Services")
 
+            serviceRow("Prevent Sleep", isOn: manager.isPmsetSleepDisabled) {
+                manager.togglePmset()
+            }
+
             serviceRow("Remote Management", isOn: manager.isRemoteManagementOn) {
                 manager.toggleRemoteManagement()
             }

@@ -282,6 +282,20 @@ final class ServerModeManager {
 
     // MARK: - Individual Toggles
 
+    func togglePmset() {
+        let turnOn = !isPmsetSleepDisabled
+        runInBackground {
+            let cmd = turnOn
+                ? "/usr/bin/pmset -a sleep 0 disablesleep 1 displaysleep 10 disksleep 0 hibernatemode 0 womp 1 autorestart 1 ttyskeepawake 1 powernap 0 proximitywake 0"
+                : "/usr/bin/pmset -a sleep 1 disablesleep 0 displaysleep 10 disksleep 10 hibernatemode 3 womp 1 autorestart 0 ttyskeepawake 1 powernap 1 proximitywake 1"
+            let result = ShellHelper.run(cmd, sudo: true)
+            if !result.success {
+                self.handleCommandFailure(result, context: "pmset")
+            }
+            self.refreshState()
+        }
+    }
+
     func toggleScreenSharing() {
         guard !isRemoteManagementOn else { return }
         let turnOn = !isScreenSharingOn
