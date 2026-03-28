@@ -58,9 +58,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let symbolName: String
         switch state {
         case .on:
-            symbolName = "externaldrive.connected.to.line.below.fill"
+            symbolName = "point.3.filled.connected.trianglepath.dotted"
         case .off, .error:
-            symbolName = "externaldrive.connected.to.line.below"
+            symbolName = "point.3.connected.trianglepath.dotted"
         }
 
         let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .regular)
