@@ -13,7 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.accessory)
 
         // Create status item
-        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
 
         if let button = statusItem.button {
             updateMenuBarIcon()
@@ -63,11 +63,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             symbolName = "externaldrive.connected.to.line.below"
         }
 
-        let config = NSImage.SymbolConfiguration(pointSize: 16, weight: .medium)
+        let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .regular)
         let image = NSImage(systemSymbolName: symbolName, accessibilityDescription: "ServerMode")?.withSymbolConfiguration(config)
         image?.isTemplate = true
         button.image = image
-        button.attributedTitle = NSAttributedString(string: "")
+        button.imagePosition = .imageOnly
     }
 
     @objc private func togglePopover() {

@@ -17,6 +17,7 @@ final class ServerModeManager {
 
     // MARK: - Internal
     private var caffeinatePID: Int32?
+    private var caffeinateProcess: Process?
     private var pollTimer: Timer?
 
     init() {
@@ -106,12 +107,9 @@ final class ServerModeManager {
         }
         // Clean up orphan: caffeinate running but server mode off
         if isCaffeinateRunning && !isServerModeOn {
-            if let pid = caffeinatePID {
-                ShellHelper.run("/bin/kill \(pid)")
-                caffeinatePID = nil
-                isCaffeinateRunning = false
-                persistState()
-            }
+            stopCaffeinate()
+            isCaffeinateRunning = false
+            persistState()
         }
     }
 
@@ -206,14 +204,8 @@ final class ServerModeManager {
             return
         }
 
-        // Start caffeinate
-        if let pid = ShellHelper.launchDirect("/usr/bin/caffeinate", arguments: ["-s"]) {
-            caffeinatePID = pid
-            isCaffeinateRunning = true
-        } else {
-            errorMessage = "caffeinate failed to start"
-            logError("caffeinate launch failed")
-        }
+        // Start caffeinate — keep Process object alive so it doesn't get killed on dealloc
+        startCaffeinate()
 
         isServerModeOn = true
         serverModeStartDate = Date()
@@ -233,10 +225,7 @@ final class ServerModeManager {
         }
 
         // Kill caffeinate
-        if let pid = caffeinatePID {
-            ShellHelper.run("/bin/kill \(pid)")
-        }
-        caffeinatePID = nil
+        stopCaffeinate()
         isCaffeinateRunning = false
 
         // Disable services if they're on
@@ -268,8 +257,13 @@ final class ServerModeManager {
     }
 
     func toggleRemoteLogin() {
-        let onOff = isRemoteLoginOn ? "off" : "on"
-        let result = ShellHelper.run("/usr/sbin/systemsetup -setremotelogin \(onOff)", sudo: true)
+        let result: ShellResult
+        if isRemoteLoginOn {
+            // "setremotelogin off" prompts for confirmation — pipe "yes" to it
+            result = ShellHelper.run("echo yes | /usr/sbin/systemsetup -setremotelogin off", sudo: true)
+        } else {
+            result = ShellHelper.run("/usr/sbin/systemsetup -setremotelogin on", sudo: true)
+        }
         if !result.success {
             handleCommandFailure(result, context: "Remote Login")
         }
@@ -278,22 +272,41 @@ final class ServerModeManager {
 
     func toggleCaffeinate() {
         if isCaffeinateRunning {
-            if let pid = caffeinatePID {
-                ShellHelper.run("/bin/kill \(pid)")
-            }
-            caffeinatePID = nil
+            stopCaffeinate()
             isCaffeinateRunning = false
         } else {
-            if let pid = ShellHelper.launchDirect("/usr/bin/caffeinate", arguments: ["-s"]) {
-                caffeinatePID = pid
-                isCaffeinateRunning = true
-            } else {
-                errorMessage = "caffeinate failed to start"
-                logError("caffeinate launch failed")
-            }
+            startCaffeinate()
         }
         persistState()
         refreshState()
+    }
+
+    private func startCaffeinate() {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/caffeinate")
+        process.arguments = ["-s"]
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        do {
+            try process.run()
+            caffeinateProcess = process  // Keep alive — Process dies on dealloc
+            caffeinatePID = process.processIdentifier
+            isCaffeinateRunning = true
+        } catch {
+            errorMessage = "caffeinate failed to start"
+            logError("caffeinate launch failed: \(error.localizedDescription)")
+        }
+    }
+
+    private func stopCaffeinate() {
+        if let process = caffeinateProcess, process.isRunning {
+            process.terminate()
+        }
+        caffeinateProcess = nil
+        if let pid = caffeinatePID {
+            ShellHelper.run("/bin/kill \(pid)")
+        }
+        caffeinatePID = nil
     }
 
     // MARK: - Sudo Check
