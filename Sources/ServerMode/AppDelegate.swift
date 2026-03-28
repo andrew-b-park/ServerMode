@@ -69,10 +69,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             symbolName = "square.2.layers.3d"
         }
 
-        let config = NSImage.SymbolConfiguration(pointSize: 15, weight: .medium)
+        let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .medium)
         if let original = NSImage(systemSymbolName: symbolName, accessibilityDescription: "ServerMode")?.withSymbolConfiguration(config) {
             // Draw into a slightly larger canvas to prevent clipping
-            let padding: CGFloat = 1.5
+            let padding: CGFloat = 0.5
             let newSize = NSSize(width: original.size.width + padding * 2, height: original.size.height)
             let padded = NSImage(size: newSize, flipped: false) { rect in
                 original.draw(in: NSRect(x: padding, y: 0, width: original.size.width, height: original.size.height))
