@@ -335,8 +335,18 @@ final class ServerModeManager {
         }
     }
 
-    func openTailscale() {
-        ShellHelper.run("/opt/homebrew/bin/tailscale up 2>/dev/null || /usr/local/bin/tailscale up 2>/dev/null")
+    func toggleTailscale() {
+        if tailscaleStatus == "Connected" {
+            runInBackground {
+                ShellHelper.run("/opt/homebrew/bin/tailscale down 2>/dev/null || /usr/local/bin/tailscale down 2>/dev/null")
+                DispatchQueue.main.async { self.refreshState() }
+            }
+        } else {
+            runInBackground {
+                ShellHelper.run("/opt/homebrew/bin/tailscale up 2>/dev/null || /usr/local/bin/tailscale up 2>/dev/null")
+                DispatchQueue.main.async { self.refreshState() }
+            }
+        }
     }
 
     // MARK: - Helpers

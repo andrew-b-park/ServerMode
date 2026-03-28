@@ -42,29 +42,23 @@ struct PopoverView: View {
             // Status
             sectionHeader("Status")
 
-            // Tailscale — clickable when stopped
-            if manager.tailscaleStatus == "Stopped" || manager.tailscaleStatus == "Disconnected" {
-                Button(action: { manager.openTailscale() }) {
-                    HStack {
-                        Text("Tailscale")
-                            .font(.system(size: 13))
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Text(manager.tailscaleStatus)
-                            .font(.system(size: 13))
-                            .foregroundStyle(manager.tailscaleStatus == "Stopped" ? .orange : .red)
-                        Image(systemName: "arrow.up.forward")
-                            .font(.system(size: 9, weight: .semibold))
-                            .foregroundStyle(.tertiary)
-                    }
-                    .contentShape(Rectangle())
+            // Tailscale — click to connect/disconnect
+            Button(action: { manager.toggleTailscale() }) {
+                HStack {
+                    Text("Tailscale")
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text(manager.tailscaleStatus)
+                        .font(.system(size: 13))
+                        .foregroundStyle(manager.tailscaleStatus == "Connected" ? .green :
+                                        manager.tailscaleStatus == "Stopped" ? .orange : .red)
                 }
-                .buttonStyle(.plain)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 4)
-            } else {
-                statusRow("Tailscale", value: manager.tailscaleStatus, color: .green)
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 4)
 
             statusRow("Battery", value: "\(manager.batteryPercent) / \(manager.batteryLimit)")
 
