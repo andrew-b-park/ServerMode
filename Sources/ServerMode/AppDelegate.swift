@@ -63,7 +63,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             symbolName = "square.2.layers.3d"
         }
 
-        let config = NSImage.SymbolConfiguration(pointSize: 18, weight: .medium)
+        let config = NSImage.SymbolConfiguration(pointSize: 15, weight: .medium)
         let image = NSImage(systemSymbolName: symbolName, accessibilityDescription: "ServerMode")?.withSymbolConfiguration(config)
         image?.isTemplate = true
         button.image = image
