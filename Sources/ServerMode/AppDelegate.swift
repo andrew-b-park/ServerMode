@@ -108,7 +108,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: - Quit
 
+    private var isQuitting = false
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if isQuitting { return .terminateNow }
         if manager.isPmsetSleepDisabled {
             handleQuit()
             return .terminateCancel
@@ -117,6 +120,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func handleQuit() {
+        if isQuitting { NSApp.terminate(nil); return }
         if manager.isPmsetSleepDisabled {
             let alert = NSAlert()
             alert.messageText = "Sleep prevention is still active"
@@ -129,12 +133,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let response = alert.runModal()
             switch response {
             case .alertFirstButtonReturn:
-                manager.toggleServerMode()
-                // Give background work a moment to complete
-                DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-                    NSApp.terminate(nil)
-                }
+                isQuitting = true
+                turnOffAllServicesSynchronously()
+                NSApp.terminate(nil)
             case .alertSecondButtonReturn:
+                isQuitting = true
                 NSApp.terminate(nil)
             default:
                 break
