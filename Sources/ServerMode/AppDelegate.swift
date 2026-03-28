@@ -28,16 +28,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         popover.contentViewController = NSHostingController(
             rootView: PopoverView(manager: manager, quitAction: { [weak self] in
                 self?.handleQuit()
-            }, sudoSetupAction: { [weak self] in
-                self?.promptSudoersSetup()
             })
         )
 
         // Observe manager state to update icon
         startObserving()
 
-        // Check if sudoers is set up
-        checkSudoersSetup()
+        // First-launch setup — one combined prompt
+        if !isSetupComplete() {
+            showFirstLaunchSetup()
+        }
     }
 
     private func startObserving() {
@@ -106,18 +106,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func checkSudoersSetup() {
-        // Test if passwordless sudo works for pmset
-        let result = ShellHelper.run("/usr/bin/sudo -n /usr/bin/pmset -g 2>&1")
-        if !result.success || result.output.contains("password is required") {
-            promptSudoersSetup()
-        }
+    // MARK: - First Launch Setup
+
+    private func isSetupComplete() -> Bool {
+        UserDefaults.standard.bool(forKey: "setupComplete")
     }
 
-    func promptSudoersSetup() {
+    private func showFirstLaunchSetup() {
         let alert = NSAlert()
-        alert.messageText = "ServerMode needs sudo access"
-        alert.informativeText = "To toggle sleep settings, ServerMode needs passwordless sudo for pmset, systemsetup, and launchctl.\n\nThis will run a one-time setup in Terminal. You'll be asked for your admin password once."
+        alert.messageText = "Welcome to ServerMode"
+        alert.informativeText = """
+        ServerMode needs two things to work:
+
+        1. Sudo access — for pmset, systemsetup, launchctl, and Screen Sharing controls. Clicking "Set Up" will open Terminal to configure this (requires your admin password once).
+
+        2. Full Disk Access — needed for toggling Remote Login (SSH). After the sudo setup, go to:
+        System Settings > Privacy & Security > Full Disk Access
+        and add ServerMode.
+
+        You only need to do this once.
+        """
         alert.addButton(withTitle: "Set Up Now")
         alert.addButton(withTitle: "Later")
         alert.alertStyle = .informational
@@ -125,6 +133,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let response = alert.runModal()
         if response == .alertFirstButtonReturn {
             runSudoersSetup()
+
+            // After sudo setup, open Full Disk Access settings
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
+                    NSWorkspace.shared.open(url)
+                }
+            }
+
+            UserDefaults.standard.set(true, forKey: "setupComplete")
         }
     }
 

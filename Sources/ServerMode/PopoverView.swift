@@ -3,7 +3,6 @@ import SwiftUI
 struct PopoverView: View {
     @Bindable var manager: ServerModeManager
     var quitAction: () -> Void
-    var sudoSetupAction: (() -> Void)?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -18,27 +17,8 @@ struct PopoverView: View {
                 .padding(.horizontal, 12)
                 .padding(.bottom, 8)
 
-            // Error / sudo setup prompt
-            if manager.needsSudoSetup {
-                Button(action: {
-                    sudoSetupAction?()
-                    manager.needsSudoSetup = false
-                    manager.errorMessage = nil
-                }) {
-                    HStack {
-                        Text("Sudo access needed — tap to set up")
-                            .font(.caption)
-                            .foregroundStyle(.yellow)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
-                    .padding(.horizontal, 12)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(Color.yellow.opacity(0.1)))
-                }
-                .buttonStyle(.plain)
-                .padding(.horizontal, 12)
-                .padding(.bottom, 6)
-            } else if let error = manager.errorMessage {
+            // Error message
+            if let error = manager.errorMessage {
                 Text(error)
                     .font(.caption)
                     .foregroundStyle(.yellow)
