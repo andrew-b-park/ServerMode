@@ -5,155 +5,115 @@ struct PopoverView: View {
     var quitAction: () -> Void
 
     var body: some View {
-        VStack(spacing: 0) {
-            // Primary Toggle Card
-            serverModeCard
-                .padding(.horizontal, 12)
-                .padding(.top, 12)
-                .padding(.bottom, 8)
+        VStack(alignment: .leading, spacing: 0) {
+            // Server Mode header
+            HStack {
+                Text("Server Mode")
+                    .font(.system(size: 14, weight: .semibold))
+                Spacer()
+                Toggle("", isOn: Binding(
+                    get: { manager.isServerModeOn },
+                    set: { _ in manager.toggleServerMode() }
+                ))
+                .toggleStyle(.switch)
+                .labelsHidden()
+            }
+            .padding(.horizontal, 14)
+            .padding(.top, 12)
+            .padding(.bottom, 4)
 
-            // Status Cards
-            statusCards
-                .padding(.horizontal, 12)
-                .padding(.bottom, 8)
+            // Subtitle
+            Text(manager.uptimeString)
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 14)
+                .padding(.bottom, 10)
 
-            // Error message
+            // Error
             if let error = manager.errorMessage {
                 Text(error)
-                    .font(.caption)
-                    .foregroundStyle(.yellow)
-                    .padding(.horizontal, 16)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.orange)
+                    .padding(.horizontal, 14)
                     .padding(.bottom, 6)
             }
 
-            // Services
-            servicesSection
-                .padding(.horizontal, 12)
-                .padding(.bottom, 8)
+            Divider()
+                .padding(.horizontal, 8)
+
+            // Status section
+            VStack(alignment: .leading, spacing: 0) {
+                sectionHeader("Status")
+
+                statusRow("Tailscale", value: manager.tailscaleStatus,
+                         color: manager.tailscaleStatus == "Connected" ? .green :
+                                manager.tailscaleStatus == "Stopped" ? .orange : .red)
+
+                statusRow("Battery", value: "\(manager.batteryPercent) / \(manager.batteryLimit)")
+            }
 
             Divider()
-                .padding(.horizontal, 12)
+                .padding(.horizontal, 8)
+
+            // Services section
+            VStack(alignment: .leading, spacing: 0) {
+                sectionHeader("Services")
+
+                serviceRow("Screen Sharing", isOn: manager.isScreenSharingOn) {
+                    manager.toggleScreenSharing()
+                }
+                serviceRow("Remote Login (SSH)", isOn: manager.isRemoteLoginOn) {
+                    manager.toggleRemoteLogin()
+                }
+                serviceRow("Caffeinate", isOn: manager.isCaffeinateRunning) {
+                    manager.toggleCaffeinate()
+                }
+            }
+
+            Divider()
+                .padding(.horizontal, 8)
 
             // Quit
             Button(action: quitAction) {
                 Text("Quit ServerMode")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 13))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .padding(.horizontal, 14)
             .padding(.vertical, 8)
         }
-        .frame(width: 300)
+        .frame(width: 260)
+        .padding(.bottom, 4)
     }
 
-    // MARK: - Primary Toggle
+    // MARK: - Components
 
-    private var serverModeCard: some View {
+    private func sectionHeader(_ title: String) -> some View {
+        Text(title)
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 14)
+            .padding(.top, 8)
+            .padding(.bottom, 4)
+    }
+
+    private func statusRow(_ label: String, value: String, color: Color = .primary) -> some View {
         HStack {
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Server Mode")
-                    .font(.system(size: 15, weight: .bold))
-                Text(manager.uptimeString)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-            }
+            Text(label)
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
             Spacer()
-            Toggle("", isOn: Binding(
-                get: { manager.isServerModeOn },
-                set: { _ in manager.toggleServerMode() }
-            ))
-            .toggleStyle(.switch)
-            .labelsHidden()
-        }
-        .padding(12)
-        .background(
-            RoundedRectangle(cornerRadius: 10)
-                .fill(manager.isServerModeOn
-                    ? Color(red: 0.04, green: 0.18, blue: 0.04)
-                    : Color(NSColor.controlBackgroundColor))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 10)
-                .stroke(manager.isServerModeOn
-                    ? Color.green.opacity(0.25)
-                    : Color(NSColor.separatorColor), lineWidth: 1)
-        )
-    }
-
-    // MARK: - Status Cards
-
-    private var statusCards: some View {
-        HStack(spacing: 6) {
-            statusCard(
-                title: "Tailscale",
-                value: manager.tailscaleStatus,
-                valueColor: manager.tailscaleStatus == "Connected" ? .green : .red
-            )
-            batteryCard
-        }
-    }
-
-    private func statusCard(title: String, value: String, valueColor: Color) -> some View {
-        VStack(spacing: 4) {
-            Text(title)
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .textCase(.uppercase)
             Text(value)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(valueColor)
+                .font(.system(size: 13))
+                .foregroundStyle(color)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 10)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Color(NSColor.controlBackgroundColor)))
+        .padding(.horizontal, 14)
+        .padding(.vertical, 4)
     }
 
-    private var batteryCard: some View {
-        VStack(spacing: 4) {
-            Text("Battery")
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .textCase(.uppercase)
-            Text("\(manager.batteryPercent) / \(manager.batteryLimit)")
-                .font(.system(size: 13, weight: .semibold))
-            Text("current / limit")
-                .font(.system(size: 9))
-                .foregroundStyle(.tertiary)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 10)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Color(NSColor.controlBackgroundColor)))
-    }
-
-    // MARK: - Services
-
-    private var servicesSection: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text("SERVICES")
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .padding(.leading, 4)
-                .padding(.bottom, 6)
-
-            VStack(spacing: 0) {
-                toggleRow(name: "Screen Sharing", isOn: manager.isScreenSharingOn) {
-                    manager.toggleScreenSharing()
-                }
-                Divider()
-                toggleRow(name: "Remote Login (SSH)", isOn: manager.isRemoteLoginOn) {
-                    manager.toggleRemoteLogin()
-                }
-                Divider()
-                toggleRow(name: "Caffeinate", isOn: manager.isCaffeinateRunning) {
-                    manager.toggleCaffeinate()
-                }
-            }
-            .background(RoundedRectangle(cornerRadius: 8).fill(Color(NSColor.controlBackgroundColor)))
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-        }
-    }
-
-    private func toggleRow(name: String, isOn: Bool, action: @escaping () -> Void) -> some View {
+    private func serviceRow(_ name: String, isOn: Bool, action: @escaping () -> Void) -> some View {
         HStack {
             Text(name)
                 .font(.system(size: 13))
@@ -166,7 +126,7 @@ struct PopoverView: View {
             .labelsHidden()
             .controlSize(.small)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 3)
     }
 }

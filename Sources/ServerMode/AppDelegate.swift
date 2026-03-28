@@ -23,7 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // Create popover
         popover = NSPopover()
-        popover.contentSize = NSSize(width: 300, height: 400)
+        popover.contentSize = NSSize(width: 260, height: 320)
         popover.behavior = .transient
         popover.contentViewController = NSHostingController(
             rootView: PopoverView(manager: manager, quitAction: { [weak self] in
@@ -75,9 +75,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if popover.isShown {
             popover.performClose(nil)
         } else {
-            manager.refreshState()
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
             NSApp.activate(ignoringOtherApps: true)
+            // Refresh after popover renders so it opens instantly
+            DispatchQueue.main.async { [weak self] in
+                self?.manager.refreshState()
+            }
         }
     }
 
