@@ -22,7 +22,7 @@ struct PopoverView: View {
             .padding(.top, 12)
             .padding(.bottom, 4)
 
-            Text(manager.uptimeString)
+            Text(manager.isServerModeOn ? "All services active" : "Toggle to enable all services")
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 14)
@@ -75,6 +75,12 @@ struct PopoverView: View {
             serviceRow("Prevent Sleep", isOn: manager.isPmsetSleepDisabled) {
                 manager.togglePmset()
             }
+
+            Text(manager.uptimeString)
+                .font(.system(size: 10))
+                .foregroundStyle(.tertiary)
+                .padding(.leading, 14)
+                .padding(.bottom, 2)
 
             serviceRow("Remote Management", isOn: manager.isRemoteManagementOn) {
                 manager.toggleRemoteManagement()
