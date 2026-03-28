@@ -12,7 +12,7 @@ enum ShellHelper {
         let process = Process()
         let pipe = Pipe()
 
-        let fullCommand = sudo ? "/usr/bin/sudo \(command)" : command
+        let fullCommand = sudo ? "/usr/bin/sudo -n \(command)" : command
         process.executableURL = URL(fileURLWithPath: "/bin/zsh")
         process.arguments = ["-c", fullCommand]
         process.standardOutput = pipe
