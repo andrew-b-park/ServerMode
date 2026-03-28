@@ -40,13 +40,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    private var iconTimer: Timer?
+    private var lastIconState: ServerModeManager.MenuBarState?
+
     private func startObserving() {
-        observation = withObservationTracking {
-            _ = self.manager.menuBarState
-        } onChange: { [weak self] in
+        // Poll icon state frequently to catch rapid toggles
+        iconTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             DispatchQueue.main.async {
-                self?.updateMenuBarIcon()
-                self?.startObserving()
+                guard let self else { return }
+                let current = self.manager.menuBarState
+                if current != self.lastIconState {
+                    self.lastIconState = current
+                    self.updateMenuBarIcon()
+                }
             }
         }
     }
@@ -66,7 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let config = NSImage.SymbolConfiguration(pointSize: 15, weight: .medium)
         if let original = NSImage(systemSymbolName: symbolName, accessibilityDescription: "ServerMode")?.withSymbolConfiguration(config) {
             // Draw into a slightly larger canvas to prevent clipping
-            let padding: CGFloat = 3
+            let padding: CGFloat = 1.5
             let newSize = NSSize(width: original.size.width + padding * 2, height: original.size.height)
             let padded = NSImage(size: newSize, flipped: false) { rect in
                 original.draw(in: NSRect(x: padding, y: 0, width: original.size.width, height: original.size.height))

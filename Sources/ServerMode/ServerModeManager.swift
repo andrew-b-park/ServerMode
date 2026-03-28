@@ -190,7 +190,7 @@ final class ServerModeManager {
         return isServerModeOn ? .on : .off
     }
 
-    enum MenuBarState {
+    enum MenuBarState: Equatable {
         case on, off, error
     }
 
