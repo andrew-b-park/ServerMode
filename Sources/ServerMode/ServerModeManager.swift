@@ -8,6 +8,7 @@ final class ServerModeManager {
     var isServerModeOn = false
     var isCaffeinateRunning = false
     var isScreenSharingOn = false
+    var isRemoteManagementOn = false
     var isRemoteLoginOn = false
     var tailscaleStatus = "Unknown"
     var batteryPercent = "—"
@@ -15,6 +16,9 @@ final class ServerModeManager {
     var errorMessage: String?
     var serverModeStartDate: Date?
     var needsSudoSetup = false
+
+    /// Screen Sharing is locked when Remote Management is ON
+    var isScreenSharingLocked: Bool { isRemoteManagementOn }
 
     // MARK: - Internal
     private var caffeinatePID: Int32?
@@ -70,6 +74,7 @@ final class ServerModeManager {
     func refreshState() {
         detectServerMode()
         detectCaffeinate()
+        detectRemoteManagement()
         detectScreenSharing()
         detectRemoteLogin()
         detectTailscale()
@@ -79,7 +84,6 @@ final class ServerModeManager {
     private func detectServerMode() {
         let result = ShellHelper.run("/usr/bin/pmset -g")
         if result.success {
-            // macOS outputs " SleepDisabled\t\t1" — case-insensitive search with regex
             let output = result.output
             isServerModeOn = output.range(of: #"(?i)sleepdisabled\s+1"#, options: .regularExpression) != nil
         }
@@ -97,7 +101,6 @@ final class ServerModeManager {
         let result = ShellHelper.run("/usr/bin/pgrep caffeinate")
         isCaffeinateRunning = result.success && !result.output.isEmpty
         if isCaffeinateRunning {
-            // Adopt existing PID if we don't have one
             if caffeinatePID == nil, let pid = Int32(result.output.components(separatedBy: "\n").first ?? "") {
                 caffeinatePID = pid
                 persistState()
@@ -107,12 +110,15 @@ final class ServerModeManager {
             caffeinateProcess = nil
             persistState()
         }
-        // Note: don't auto-kill "orphan" caffeinate — user may have started it independently
+    }
+
+    private func detectRemoteManagement() {
+        // Remote Management runs via ARDAgent — check if it's active
+        let result = ShellHelper.run("/usr/bin/pgrep -x ARDAgent")
+        isRemoteManagementOn = result.success && !result.output.isEmpty
     }
 
     private func detectScreenSharing() {
-        // On modern macOS, Screen Sharing is controlled by Remote Management
-        // Check launchctl for the screensharing daemon state
         let result = ShellHelper.run("/bin/launchctl print system 2>/dev/null | /usr/bin/grep '\"com.apple.screensharing\"'")
         if result.success && !result.output.isEmpty {
             isScreenSharingOn = result.output.contains("enabled")
@@ -122,7 +128,6 @@ final class ServerModeManager {
     }
 
     private func detectRemoteLogin() {
-        // Check SSH daemon via launchctl (same as screen sharing)
         let result = ShellHelper.run("/bin/launchctl print system 2>/dev/null | /usr/bin/grep '\"com.openssh.sshd\"'")
         if result.success && !result.output.isEmpty {
             isRemoteLoginOn = result.output.contains("enabled")
@@ -132,7 +137,6 @@ final class ServerModeManager {
     }
 
     private func detectTailscale() {
-        // Try both possible install locations
         let result = ShellHelper.run("/opt/homebrew/bin/tailscale status 2>/dev/null || /usr/local/bin/tailscale status 2>/dev/null")
         if result.success {
             tailscaleStatus = "Connected"
@@ -146,12 +150,10 @@ final class ServerModeManager {
     private func detectBattery() {
         let result = ShellHelper.run("/usr/bin/pmset -g batt")
         if result.success {
-            // Parse "XX%" from output
             if let range = result.output.range(of: #"\d+%"#, options: .regularExpression) {
                 batteryPercent = String(result.output[range])
             }
         }
-        // Battery charge limit — try system_profiler
         let limitResult = ShellHelper.run("/usr/sbin/system_profiler SPPowerDataType 2>/dev/null")
         if limitResult.success {
             for line in limitResult.output.components(separatedBy: "\n") {
@@ -204,7 +206,6 @@ final class ServerModeManager {
 
     private func turnOnServerMode() {
         errorMessage = nil
-
         let pmsetResult = ShellHelper.run(
             "/usr/bin/pmset -a sleep 0 disablesleep 1 displaysleep 10 disksleep 0 hibernatemode 0 womp 1 autorestart 1 ttyskeepawake 1 powernap 0 proximitywake 0",
             sudo: true
@@ -214,10 +215,6 @@ final class ServerModeManager {
             refreshState()
             return
         }
-
-        // Start caffeinate — keep Process object alive so it doesn't get killed on dealloc
-        startCaffeinate()
-
         isServerModeOn = true
         serverModeStartDate = Date()
         persistState()
@@ -226,7 +223,6 @@ final class ServerModeManager {
 
     private func turnOffServerMode() {
         errorMessage = nil
-
         let pmsetResult = ShellHelper.run(
             "/usr/bin/pmset -a sleep 1 disablesleep 0 displaysleep 10 disksleep 10 hibernatemode 3 womp 1 autorestart 0 ttyskeepawake 1 powernap 1 proximitywake 1",
             sudo: true
@@ -234,11 +230,6 @@ final class ServerModeManager {
         if !pmsetResult.success {
             handleCommandFailure(pmsetResult, context: "pmset OFF")
         }
-
-        // Kill caffeinate
-        stopCaffeinate()
-        isCaffeinateRunning = false
-
         isServerModeOn = false
         serverModeStartDate = nil
         persistState()
@@ -246,6 +237,7 @@ final class ServerModeManager {
     }
 
     func toggleScreenSharing() {
+        guard !isScreenSharingLocked else { return }
         let kickstart = "/System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/Resources/kickstart"
         let result: ShellResult
         if isScreenSharingOn {
@@ -260,7 +252,6 @@ final class ServerModeManager {
     }
 
     func toggleRemoteLogin() {
-        // Use launchctl to toggle SSH daemon — no Full Disk Access needed
         let result: ShellResult
         if isRemoteLoginOn {
             result = ShellHelper.run("/bin/launchctl unload -w /System/Library/LaunchDaemons/ssh.plist", sudo: true)
@@ -284,6 +275,10 @@ final class ServerModeManager {
         refreshState()
     }
 
+    func openTailscale() {
+        NSWorkspace.shared.open(URL(string: "tailscale://")!)
+    }
+
     private func startCaffeinate() {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/caffeinate")
@@ -292,7 +287,7 @@ final class ServerModeManager {
         process.standardError = FileHandle.nullDevice
         do {
             try process.run()
-            caffeinateProcess = process  // Keep alive — Process dies on dealloc
+            caffeinateProcess = process
             caffeinatePID = process.processIdentifier
             isCaffeinateRunning = true
         } catch {

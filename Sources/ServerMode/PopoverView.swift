@@ -22,14 +22,12 @@ struct PopoverView: View {
             .padding(.top, 12)
             .padding(.bottom, 4)
 
-            // Subtitle
             Text(manager.uptimeString)
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 14)
                 .padding(.bottom, 10)
 
-            // Error
             if let error = manager.errorMessage {
                 Text(error)
                     .font(.system(size: 11))
@@ -38,42 +36,65 @@ struct PopoverView: View {
                     .padding(.bottom, 6)
             }
 
-            Divider()
-                .padding(.horizontal, 8)
+            Divider().padding(.horizontal, 8)
 
-            // Status section
-            VStack(alignment: .leading, spacing: 0) {
-                sectionHeader("Status")
+            // Status
+            sectionHeader("Status")
 
-                statusRow("Tailscale", value: manager.tailscaleStatus,
-                         color: manager.tailscaleStatus == "Connected" ? .green :
-                                manager.tailscaleStatus == "Stopped" ? .orange : .red)
-
-                statusRow("Battery", value: "\(manager.batteryPercent) / \(manager.batteryLimit)")
+            // Tailscale — clickable when stopped
+            if manager.tailscaleStatus == "Stopped" || manager.tailscaleStatus == "Disconnected" {
+                Button(action: { manager.openTailscale() }) {
+                    HStack {
+                        Text("Tailscale")
+                            .font(.system(size: 13))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Text(manager.tailscaleStatus)
+                            .font(.system(size: 13))
+                            .foregroundStyle(manager.tailscaleStatus == "Stopped" ? .orange : .red)
+                        Image(systemName: "arrow.up.forward")
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 4)
+            } else {
+                statusRow("Tailscale", value: manager.tailscaleStatus, color: .green)
             }
 
-            Divider()
-                .padding(.horizontal, 8)
+            statusRow("Battery", value: "\(manager.batteryPercent) / \(manager.batteryLimit)")
 
-            // Services section
-            VStack(alignment: .leading, spacing: 0) {
-                sectionHeader("Services")
+            Divider().padding(.horizontal, 8)
 
+            // Services
+            sectionHeader("Services")
+
+            // Remote Management — read-only indicator
+            if manager.isRemoteManagementOn {
+                statusRow("Remote Management", value: "On", color: .green)
+            }
+
+            // Screen Sharing — locked when Remote Management is on
+            if manager.isScreenSharingLocked {
+                lockedRow("Screen Sharing")
+            } else {
                 serviceRow("Screen Sharing", isOn: manager.isScreenSharingOn) {
                     manager.toggleScreenSharing()
                 }
-                serviceRow("Remote Login (SSH)", isOn: manager.isRemoteLoginOn) {
-                    manager.toggleRemoteLogin()
-                }
-                serviceRow("Caffeinate", isOn: manager.isCaffeinateRunning) {
-                    manager.toggleCaffeinate()
-                }
             }
 
-            Divider()
-                .padding(.horizontal, 8)
+            serviceRow("Remote Login (SSH)", isOn: manager.isRemoteLoginOn) {
+                manager.toggleRemoteLogin()
+            }
+            serviceRow("Caffeinate", isOn: manager.isCaffeinateRunning) {
+                manager.toggleCaffeinate()
+            }
 
-            // Quit
+            Divider().padding(.horizontal, 8)
+
             Button(action: quitAction) {
                 Text("Quit ServerMode")
                     .font(.system(size: 13))
@@ -125,6 +146,23 @@ struct PopoverView: View {
             .toggleStyle(.switch)
             .labelsHidden()
             .controlSize(.small)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 3)
+    }
+
+    private func lockedRow(_ name: String) -> some View {
+        HStack {
+            Text(name)
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
+            Spacer()
+            Toggle("", isOn: .constant(true))
+                .toggleStyle(.switch)
+                .labelsHidden()
+                .controlSize(.small)
+                .disabled(true)
+                .opacity(0.5)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 3)
