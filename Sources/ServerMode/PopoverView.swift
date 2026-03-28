@@ -72,8 +72,30 @@ struct PopoverView: View {
             // Services
             sectionHeader("Services")
 
-            serviceRow("Screen Sharing", isOn: manager.isRemoteManagementOn) {
+            serviceRow("Remote Management", isOn: manager.isRemoteManagementOn) {
                 manager.toggleRemoteManagement()
+            }
+
+            // Screen Sharing: locked (faded) when Remote Management is ON
+            if manager.isRemoteManagementOn {
+                HStack {
+                    Text("Screen Sharing")
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Toggle("", isOn: .constant(true))
+                        .toggleStyle(.switch)
+                        .labelsHidden()
+                        .controlSize(.small)
+                        .disabled(true)
+                        .opacity(0.4)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 3)
+            } else {
+                serviceRow("Screen Sharing", isOn: manager.isScreenSharingOn) {
+                    manager.toggleScreenSharing()
+                }
             }
 
             serviceRow("Remote Login (SSH)", isOn: manager.isRemoteLoginOn) {

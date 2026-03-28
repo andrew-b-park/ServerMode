@@ -7,6 +7,7 @@ final class ServerModeManager {
     // MARK: - Published State
     var isServerModeOn = false
     var isCaffeinateRunning = false
+    var isScreenSharingOn = false
     var isRemoteManagementOn = false
     var isRemoteLoginOn = false
     var tailscaleStatus = "Unknown"
@@ -72,6 +73,7 @@ final class ServerModeManager {
         detectServerMode()
         detectCaffeinate()
         detectRemoteManagement()
+        detectScreenSharing()
         detectRemoteLogin()
         detectTailscale()
         detectBattery()
@@ -109,12 +111,21 @@ final class ServerModeManager {
     }
 
     private func detectRemoteManagement() {
-        // Screen Sharing and Remote Management are the same service on modern macOS
-        // Check both: ARDAgent process and screensharing daemon
-        let ardResult = ShellHelper.run("/usr/bin/pgrep -x ARDAgent")
-        let ssResult = ShellHelper.run("/bin/launchctl print system 2>/dev/null | /usr/bin/grep '\"com.apple.screensharing\"'")
-        let ssEnabled = ssResult.success && ssResult.output.contains("enabled")
-        isRemoteManagementOn = (ardResult.success && !ardResult.output.isEmpty) || ssEnabled
+        let result = ShellHelper.run("/usr/bin/pgrep -x ARDAgent")
+        isRemoteManagementOn = result.success && !result.output.isEmpty
+    }
+
+    private func detectScreenSharing() {
+        let result = ShellHelper.run("/bin/launchctl print system 2>/dev/null | /usr/bin/grep '\"com.apple.screensharing\"'")
+        if result.success && !result.output.isEmpty {
+            isScreenSharingOn = result.output.contains("enabled")
+        } else {
+            isScreenSharingOn = false
+        }
+        // When Remote Management is ON, Screen Sharing follows it
+        if isRemoteManagementOn {
+            isScreenSharingOn = true
+        }
     }
 
     private func detectRemoteLogin() {
@@ -228,6 +239,21 @@ final class ServerModeManager {
         refreshState()
     }
 
+
+    func toggleScreenSharing() {
+        // Only works when Remote Management is OFF
+        guard !isRemoteManagementOn else { return }
+        let result: ShellResult
+        if isScreenSharingOn {
+            result = ShellHelper.run("/bin/launchctl unload -w /System/Library/LaunchDaemons/com.apple.screensharing.plist", sudo: true)
+        } else {
+            result = ShellHelper.run("/bin/launchctl load -w /System/Library/LaunchDaemons/com.apple.screensharing.plist", sudo: true)
+        }
+        if !result.success {
+            handleCommandFailure(result, context: "Screen Sharing")
+        }
+        refreshState()
+    }
 
     func toggleRemoteLogin() {
         let result: ShellResult
