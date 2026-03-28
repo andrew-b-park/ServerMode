@@ -146,26 +146,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func runSudoersSetup() {
-        let bash = """
-        echo 'ServerMode — Setting up sudo access...' && \
-        printf '%s\\n' \
-        '%admin ALL=(ALL) NOPASSWD: /usr/bin/pmset' \
-        '%admin ALL=(ALL) NOPASSWD: /usr/sbin/systemsetup' \
-        '%admin ALL=(ALL) NOPASSWD: /bin/launchctl' \
-        '%admin ALL=(ALL) NOPASSWD: /System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/Resources/kickstart' \
-        | sudo tee /etc/sudoers.d/servermode > /dev/null && \
-        sudo chmod 440 /etc/sudoers.d/servermode && \
-        echo '' && echo 'Done! You can close this window.' || echo 'Setup failed.'
-        """
+        // Use "do shell script ... with administrator privileges" for native macOS password dialog
+        let sudoersContent = [
+            "%admin ALL=(ALL) NOPASSWD: /usr/bin/pmset",
+            "%admin ALL=(ALL) NOPASSWD: /usr/sbin/systemsetup",
+            "%admin ALL=(ALL) NOPASSWD: /bin/launchctl",
+            "%admin ALL=(ALL) NOPASSWD: /System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/Resources/kickstart"
+        ].joined(separator: "\\n")
 
-        let escaped = bash.replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "\"", with: "\\\"")
-
-        let script = "tell application \"Terminal\"\nactivate\ndo script \"\(escaped)\"\nend tell"
+        let shellCmd = "printf '\(sudoersContent)\\n' > /etc/sudoers.d/servermode && chmod 440 /etc/sudoers.d/servermode"
+        let script = "do shell script \"\(shellCmd)\" with administrator privileges"
 
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
         process.arguments = ["-e", script]
-        try? process.run()
+
+        do {
+            try process.run()
+            process.waitUntilExit()
+            if process.terminationStatus == 0 {
+                manager.refreshState()
+            }
+        } catch {
+            manager.errorMessage = "Setup failed"
+        }
     }
 }
