@@ -57,8 +57,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    private var iconCanvasSize: NSSize?
+
+    private func computeIconCanvasSize() {
+        let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .medium)
+        let filledSize = NSImage(systemSymbolName: "square.2.layers.3d.fill", accessibilityDescription: nil)?
+            .withSymbolConfiguration(config)?.size ?? .zero
+        let outlineSize = NSImage(systemSymbolName: "square.2.layers.3d", accessibilityDescription: nil)?
+            .withSymbolConfiguration(config)?.size ?? .zero
+        // Use the larger of the two so both fit without shifting
+        iconCanvasSize = NSSize(
+            width: max(filledSize.width, outlineSize.width),
+            height: max(filledSize.height, outlineSize.height)
+        )
+    }
+
     private func updateMenuBarIcon() {
         guard let button = statusItem.button else { return }
+
+        if iconCanvasSize == nil { computeIconCanvasSize() }
+        guard let canvas = iconCanvasSize else { return }
 
         let state = manager.menuBarState
         let symbolName: String
@@ -71,15 +89,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .medium)
         if let original = NSImage(systemSymbolName: symbolName, accessibilityDescription: "ServerMode")?.withSymbolConfiguration(config) {
-            // Draw into a slightly larger canvas to prevent clipping
-            let padding: CGFloat = 0.5
-            let newSize = NSSize(width: original.size.width + padding * 2, height: original.size.height)
-            let padded = NSImage(size: newSize, flipped: false) { rect in
-                original.draw(in: NSRect(x: padding, y: 0, width: original.size.width, height: original.size.height))
+            // Fixed-size canvas — center the symbol so switching variants doesn't shift
+            let fixedImage = NSImage(size: canvas, flipped: false) { _ in
+                let x = (canvas.width - original.size.width) / 2
+                let y = (canvas.height - original.size.height) / 2
+                original.draw(in: NSRect(x: x, y: y, width: original.size.width, height: original.size.height))
                 return true
             }
-            padded.isTemplate = true
-            button.image = padded
+            fixedImage.isTemplate = true
+            button.image = fixedImage
         }
         button.imagePosition = .imageOnly
     }
