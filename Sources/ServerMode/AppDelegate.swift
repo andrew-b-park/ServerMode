@@ -28,11 +28,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         popover.contentViewController = NSHostingController(
             rootView: PopoverView(manager: manager, quitAction: { [weak self] in
                 self?.handleQuit()
+            }, sudoSetupAction: { [weak self] in
+                self?.promptSudoersSetup()
             })
         )
 
         // Observe manager state to update icon
         startObserving()
+
+        // Check if sudoers is set up
+        checkSudoersSetup()
     }
 
     private func startObserving() {
@@ -49,36 +54,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func updateMenuBarIcon() {
         guard let button = statusItem.button else { return }
 
-        let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .medium)
+        // Use heavier weight to match other menu bar icons
+        let config = NSImage.SymbolConfiguration(pointSize: 16, weight: .semibold)
         let image = NSImage(systemSymbolName: "server.rack", accessibilityDescription: "ServerMode")?.withSymbolConfiguration(config)
+        image?.isTemplate = true
         button.image = image
-
-        let state = manager.menuBarState
-        let label: String
-        let color: NSColor
-
-        switch state {
-        case .on:
-            label = " ON"
-            color = NSColor(red: 0.133, green: 0.773, blue: 0.369, alpha: 1) // #22c55e
-        case .off:
-            label = " OFF"
-            color = NSColor(red: 0.937, green: 0.267, blue: 0.267, alpha: 1) // #ef4444
-        case .error:
-            label = " ERR"
-            color = NSColor(red: 0.918, green: 0.702, blue: 0.031, alpha: 1) // #eab308
-        }
-
-        let attributed = NSMutableAttributedString()
-        if let attachment = button.image {
-            attachment.isTemplate = true
-        }
-        let textAttrs: [NSAttributedString.Key: Any] = [
-            .foregroundColor: color,
-            .font: NSFont.systemFont(ofSize: 12, weight: .bold)
-        ]
-        attributed.append(NSAttributedString(string: label, attributes: textAttrs))
-        button.attributedTitle = attributed
+        button.attributedTitle = NSAttributedString(string: "")
     }
 
     @objc private func togglePopover() {
@@ -115,5 +96,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else {
             NSApp.terminate(nil)
         }
+    }
+
+    private func checkSudoersSetup() {
+        // Test if passwordless sudo works for pmset
+        let result = ShellHelper.run("/usr/bin/sudo -n /usr/bin/pmset -g 2>&1")
+        if !result.success || result.output.contains("password is required") {
+            promptSudoersSetup()
+        }
+    }
+
+    func promptSudoersSetup() {
+        let alert = NSAlert()
+        alert.messageText = "ServerMode needs sudo access"
+        alert.informativeText = "To toggle sleep settings, ServerMode needs passwordless sudo for pmset, systemsetup, and launchctl.\n\nThis will run a one-time setup in Terminal. You'll be asked for your admin password once."
+        alert.addButton(withTitle: "Set Up Now")
+        alert.addButton(withTitle: "Later")
+        alert.alertStyle = .informational
+
+        let response = alert.runModal()
+        if response == .alertFirstButtonReturn {
+            runSudoersSetup()
+        }
+    }
+
+    private func runSudoersSetup() {
+        let script = """
+        tell application "Terminal"
+            activate
+            set sudoersContent to "%admin ALL=(ALL) NOPASSWD: /usr/bin/pmset
+        %admin ALL=(ALL) NOPASSWD: /usr/sbin/systemsetup
+        %admin ALL=(ALL) NOPASSWD: /bin/launchctl"
+            do script "echo 'ServerMode — Setting up sudo access...' && echo '" & sudoersContent & "' | sudo tee /etc/sudoers.d/servermode > /dev/null && sudo chmod 440 /etc/sudoers.d/servermode && echo '' && echo 'Done! You can close this window.' || echo 'Setup failed.'"
+        end tell
+        """
+
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+        process.arguments = ["-e", script]
+        try? process.run()
     }
 }

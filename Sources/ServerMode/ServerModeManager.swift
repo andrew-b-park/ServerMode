@@ -13,6 +13,7 @@ final class ServerModeManager {
     var batteryLimit = "—"
     var errorMessage: String?
     var serverModeStartDate: Date?
+    var needsSudoSetup = false
 
     // MARK: - Internal
     private var caffeinatePID: Int32?
@@ -200,8 +201,7 @@ final class ServerModeManager {
             sudo: true
         )
         if !pmsetResult.success {
-            errorMessage = "pmset failed"
-            logError("pmset ON failed: \(pmsetResult.output)")
+            handleCommandFailure(pmsetResult, context: "pmset ON")
             refreshState()
             return
         }
@@ -229,8 +229,7 @@ final class ServerModeManager {
             sudo: true
         )
         if !pmsetResult.success {
-            errorMessage = "pmset failed"
-            logError("pmset OFF failed: \(pmsetResult.output)")
+            handleCommandFailure(pmsetResult, context: "pmset OFF")
         }
 
         // Kill caffeinate
@@ -263,8 +262,7 @@ final class ServerModeManager {
         }
         let result = ShellHelper.run(command, sudo: true)
         if !result.success {
-            errorMessage = "Screen Sharing toggle failed"
-            logError("Screen Sharing failed: \(result.output)")
+            handleCommandFailure(result, context: "Screen Sharing")
         }
         refreshState()
     }
@@ -273,8 +271,7 @@ final class ServerModeManager {
         let onOff = isRemoteLoginOn ? "off" : "on"
         let result = ShellHelper.run("/usr/sbin/systemsetup -setremotelogin \(onOff)", sudo: true)
         if !result.success {
-            errorMessage = "Remote Login toggle failed"
-            logError("Remote Login failed: \(result.output)")
+            handleCommandFailure(result, context: "Remote Login")
         }
         refreshState()
     }
@@ -297,6 +294,24 @@ final class ServerModeManager {
         }
         persistState()
         refreshState()
+    }
+
+    // MARK: - Sudo Check
+
+    private func isSudoFailure(_ result: ShellResult) -> Bool {
+        result.output.contains("password is required") ||
+        result.output.contains("a]password") ||
+        result.output.contains("Sorry, try again")
+    }
+
+    private func handleCommandFailure(_ result: ShellResult, context: String) {
+        if isSudoFailure(result) {
+            needsSudoSetup = true
+            errorMessage = "Sudo access needed"
+        } else {
+            errorMessage = "\(context) failed"
+        }
+        logError("\(context) failed: \(result.output)")
     }
 
     // MARK: - Logging
