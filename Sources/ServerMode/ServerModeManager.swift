@@ -78,9 +78,9 @@ final class ServerModeManager {
     private func detectServerMode() {
         let result = ShellHelper.run("/usr/bin/pmset -g")
         if result.success {
-            // Look for "disablesleep 1" in output
-            isServerModeOn = result.output.contains("disablesleep\t\t1") ||
-                             result.output.contains("disablesleep         1")
+            // macOS outputs " SleepDisabled\t\t1" — case-insensitive search with regex
+            let output = result.output
+            isServerModeOn = output.range(of: #"(?i)sleepdisabled\s+1"#, options: .regularExpression) != nil
         }
         // Sync uptime tracking
         if isServerModeOn && serverModeStartDate == nil {
@@ -103,19 +103,16 @@ final class ServerModeManager {
             }
         } else {
             caffeinatePID = nil
+            caffeinateProcess = nil
             persistState()
         }
-        // Clean up orphan: caffeinate running but server mode off
-        if isCaffeinateRunning && !isServerModeOn {
-            stopCaffeinate()
-            isCaffeinateRunning = false
-            persistState()
-        }
+        // Note: don't auto-kill "orphan" caffeinate — user may have started it independently
     }
 
     private func detectScreenSharing() {
-        let result = ShellHelper.run("/bin/launchctl list | /usr/bin/grep screensharing")
-        isScreenSharingOn = result.success && !result.output.isEmpty
+        // launchctl print system shows: "com.apple.screensharing" => enabled/disabled
+        let result = ShellHelper.run("/bin/launchctl print system 2>/dev/null | /usr/bin/grep '\"com.apple.screensharing\"'")
+        isScreenSharingOn = result.success && result.output.contains("enabled")
     }
 
     private func detectRemoteLogin() {
@@ -124,9 +121,12 @@ final class ServerModeManager {
     }
 
     private func detectTailscale() {
-        let result = ShellHelper.run("/usr/local/bin/tailscale status 2>/dev/null || /opt/homebrew/bin/tailscale status 2>/dev/null")
+        // Try both possible install locations
+        let result = ShellHelper.run("/opt/homebrew/bin/tailscale status 2>/dev/null || /usr/local/bin/tailscale status 2>/dev/null")
         if result.success {
             tailscaleStatus = "Connected"
+        } else if result.output.lowercased().contains("stopped") {
+            tailscaleStatus = "Stopped"
         } else {
             tailscaleStatus = "Disconnected"
         }
