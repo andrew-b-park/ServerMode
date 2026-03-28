@@ -58,9 +58,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let symbolName: String
         switch state {
         case .on:
-            symbolName = "point.3.filled.connected.trianglepath.dotted"
+            symbolName = "square.2.layers.3d.fill"
         case .off, .error:
-            symbolName = "point.3.connected.trianglepath.dotted"
+            symbolName = "square.2.layers.3d"
         }
 
         let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .regular)
