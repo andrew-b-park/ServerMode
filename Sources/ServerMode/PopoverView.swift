@@ -122,7 +122,7 @@ struct PopoverView: View {
                 Spacer()
 
                 Button(action: { setupAction?() }) {
-                    Text("Setup")
+                    Text(manager.needsSudoSetup ? "Setup" : "Uninstall")
                         .font(.system(size: 13))
                         .foregroundStyle(.secondary)
                 }

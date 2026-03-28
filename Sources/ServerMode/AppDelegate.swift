@@ -29,15 +29,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             rootView: PopoverView(manager: manager, quitAction: { [weak self] in
                 self?.handleQuit()
             }, setupAction: { [weak self] in
-                self?.showFirstLaunchSetup()
+                self?.handleSetupButton()
             })
         )
 
         // Observe manager state to update icon
         startObserving()
 
-        // First-launch setup — one combined prompt
-        if !isSetupComplete() {
+        // Check sudo access and prompt if needed
+        if !isSudoersInstalled() {
+            manager.needsSudoSetup = true
             showFirstLaunchSetup()
         }
     }
@@ -152,10 +153,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         UserDefaults.standard.bool(forKey: "setupComplete")
     }
 
+    func handleSetupButton() {
+        if isSudoersInstalled() {
+            // Uninstall
+            let alert = NSAlert()
+            alert.messageText = "Uninstall sudo access?"
+            alert.informativeText = "This will remove the passwordless sudo rules for ServerMode. Toggles will stop working until you set up again."
+            alert.addButton(withTitle: "Uninstall")
+            alert.addButton(withTitle: "Cancel")
+            alert.alertStyle = .warning
+
+            let response = alert.runModal()
+            if response == .alertFirstButtonReturn {
+                runSudoersUninstall()
+                UserDefaults.standard.set(false, forKey: "setupComplete")
+                manager.needsSudoSetup = true
+                manager.refreshState()
+            }
+        } else {
+            // Install
+            showFirstLaunchSetup()
+        }
+    }
+
     private func showFirstLaunchSetup() {
         let alert = NSAlert()
-        alert.messageText = "Welcome to ServerMode"
-        alert.informativeText = "ServerMode needs passwordless sudo access to toggle sleep settings, Screen Sharing, and SSH.\n\nClicking \"Set Up\" will ask for your admin password once to configure this. You only need to do this once."
+        alert.messageText = "Set up ServerMode"
+        alert.informativeText = "ServerMode needs passwordless sudo access to toggle sleep settings, Screen Sharing, and SSH.\n\nClicking \"Set Up\" will ask for your admin password once to configure this."
         alert.addButton(withTitle: "Set Up")
         alert.addButton(withTitle: "Later")
         alert.alertStyle = .informational
@@ -164,7 +188,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if response == .alertFirstButtonReturn {
             runSudoersSetup()
             UserDefaults.standard.set(true, forKey: "setupComplete")
+            manager.needsSudoSetup = false
+            manager.refreshState()
         }
+    }
+
+    private func isSudoersInstalled() -> Bool {
+        let result = ShellHelper.run("/usr/bin/sudo -n /usr/bin/pmset -g 2>&1")
+        return result.success && !result.output.contains("password is required")
     }
 
     private func runSudoersSetup() {
@@ -201,6 +232,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         } catch {
             manager.errorMessage = "Setup failed"
+        }
+    }
+
+    private func runSudoersUninstall() {
+        let shellCmd = "rm -f /etc/sudoers.d/servermode"
+        let script = "do shell script \"\(shellCmd)\" with administrator privileges"
+
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+        process.arguments = ["-e", script]
+
+        do {
+            try process.run()
+            process.waitUntilExit()
+        } catch {
+            manager.errorMessage = "Uninstall failed"
         }
     }
 }
