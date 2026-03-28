@@ -54,9 +54,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func updateMenuBarIcon() {
         guard let button = statusItem.button else { return }
 
-        // Use heavier weight to match other menu bar icons
-        let config = NSImage.SymbolConfiguration(pointSize: 16, weight: .semibold)
-        let image = NSImage(systemSymbolName: "server.rack", accessibilityDescription: "ServerMode")?.withSymbolConfiguration(config)
+        let state = manager.menuBarState
+        let symbolName: String
+        switch state {
+        case .on:
+            symbolName = "externaldrive.connected.to.line.below.fill"
+        case .off, .error:
+            symbolName = "externaldrive.connected.to.line.below"
+        }
+
+        let config = NSImage.SymbolConfiguration(pointSize: 16, weight: .medium)
+        let image = NSImage(systemSymbolName: symbolName, accessibilityDescription: "ServerMode")?.withSymbolConfiguration(config)
         image?.isTemplate = true
         button.image = image
         button.attributedTitle = NSAttributedString(string: "")

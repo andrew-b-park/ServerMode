@@ -30,11 +30,11 @@ enum ShellHelper {
         return ShellResult(output: output, exitCode: process.terminationStatus)
     }
 
-    /// Launch a background process, return its PID
-    static func launchBackground(_ command: String) -> Int32? {
+    /// Launch a background process directly (no shell wrapper), return its PID
+    static func launchDirect(_ executable: String, arguments: [String] = []) -> Int32? {
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/zsh")
-        process.arguments = ["-c", command]
+        process.executableURL = URL(fileURLWithPath: executable)
+        process.arguments = arguments
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
 

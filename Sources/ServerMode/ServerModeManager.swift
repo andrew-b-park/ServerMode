@@ -207,7 +207,7 @@ final class ServerModeManager {
         }
 
         // Start caffeinate
-        if let pid = ShellHelper.launchBackground("/usr/bin/caffeinate -s") {
+        if let pid = ShellHelper.launchDirect("/usr/bin/caffeinate", arguments: ["-s"]) {
             caffeinatePID = pid
             isCaffeinateRunning = true
         } else {
@@ -284,7 +284,7 @@ final class ServerModeManager {
             caffeinatePID = nil
             isCaffeinateRunning = false
         } else {
-            if let pid = ShellHelper.launchBackground("/usr/bin/caffeinate -s") {
+            if let pid = ShellHelper.launchDirect("/usr/bin/caffeinate", arguments: ["-s"]) {
                 caffeinatePID = pid
                 isCaffeinateRunning = true
             } else {
