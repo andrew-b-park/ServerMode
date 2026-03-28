@@ -156,16 +156,14 @@ struct PopoverView: View {
                 .padding(.bottom, 6)
 
             VStack(spacing: 0) {
-                // Screen Sharing & Remote Login — read-only, click opens Settings
-                statusRow(name: "Screen Sharing", isOn: manager.isScreenSharingOn) {
-                    manager.openSharingSettings()
+                toggleRow(name: "Screen Sharing", isOn: manager.isScreenSharingOn) {
+                    manager.toggleScreenSharing()
                 }
                 Divider()
-                statusRow(name: "Remote Login (SSH)", isOn: manager.isRemoteLoginOn) {
-                    manager.openSharingSettings()
+                toggleRow(name: "Remote Login (SSH)", isOn: manager.isRemoteLoginOn) {
+                    manager.toggleRemoteLogin()
                 }
                 Divider()
-                // Caffeinate — directly toggleable
                 toggleRow(name: "Caffeinate", isOn: manager.isCaffeinateRunning) {
                     manager.toggleCaffeinate()
                 }
@@ -173,26 +171,6 @@ struct PopoverView: View {
             .background(RoundedRectangle(cornerRadius: 8).fill(Color(NSColor.controlBackgroundColor)))
             .clipShape(RoundedRectangle(cornerRadius: 8))
         }
-    }
-
-    private func statusRow(name: String, isOn: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack {
-                Text(name)
-                    .font(.system(size: 13))
-                Spacer()
-                Text(isOn ? "On" : "Off")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(isOn ? .green : .secondary)
-                Image(systemName: "arrow.up.forward.app")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
     }
 
     private func toggleRow(name: String, isOn: Bool, action: @escaping () -> Void) -> some View {

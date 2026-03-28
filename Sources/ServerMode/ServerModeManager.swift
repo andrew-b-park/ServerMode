@@ -240,6 +240,38 @@ final class ServerModeManager {
         refreshState()
     }
 
+    func toggleScreenSharing() {
+        let kickstart = "/System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/Resources/kickstart"
+        let result: ShellResult
+        if isScreenSharingOn {
+            result = ShellHelper.run("\(kickstart) -deactivate -configure -access -off", sudo: true)
+        } else {
+            result = ShellHelper.run("\(kickstart) -activate -configure -access -on -restart -agent -privs -all", sudo: true)
+        }
+        if !result.success {
+            handleCommandFailure(result, context: "Screen Sharing")
+        }
+        refreshState()
+    }
+
+    func toggleRemoteLogin() {
+        // Requires Full Disk Access for the app
+        let result: ShellResult
+        if isRemoteLoginOn {
+            result = ShellHelper.run("echo yes | /usr/sbin/systemsetup -setremotelogin off", sudo: true)
+        } else {
+            result = ShellHelper.run("/usr/sbin/systemsetup -setremotelogin on", sudo: true)
+        }
+        if !result.success {
+            if result.output.contains("Full Disk Access") {
+                errorMessage = "SSH toggle needs Full Disk Access — add ServerMode in Settings > Privacy"
+            } else {
+                handleCommandFailure(result, context: "Remote Login")
+            }
+        }
+        refreshState()
+    }
+
     func openSharingSettings() {
         if let url = URL(string: "x-apple.systempreferences:com.apple.Sharing-Settings.extension") {
             NSWorkspace.shared.open(url)

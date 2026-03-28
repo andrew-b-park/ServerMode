@@ -129,15 +129,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func runSudoersSetup() {
-        let script = """
-        tell application "Terminal"
-            activate
-            set sudoersContent to "%admin ALL=(ALL) NOPASSWD: /usr/bin/pmset
-        %admin ALL=(ALL) NOPASSWD: /usr/sbin/systemsetup
-        %admin ALL=(ALL) NOPASSWD: /bin/launchctl"
-            do script "echo 'ServerMode — Setting up sudo access...' && echo '" & sudoersContent & "' | sudo tee /etc/sudoers.d/servermode > /dev/null && sudo chmod 440 /etc/sudoers.d/servermode && echo '' && echo 'Done! You can close this window.' || echo 'Setup failed.'"
-        end tell
+        let bash = """
+        echo 'ServerMode — Setting up sudo access...' && \
+        printf '%s\\n' \
+        '%admin ALL=(ALL) NOPASSWD: /usr/bin/pmset' \
+        '%admin ALL=(ALL) NOPASSWD: /usr/sbin/systemsetup' \
+        '%admin ALL=(ALL) NOPASSWD: /bin/launchctl' \
+        '%admin ALL=(ALL) NOPASSWD: /System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/Resources/kickstart' \
+        | sudo tee /etc/sudoers.d/servermode > /dev/null && \
+        sudo chmod 440 /etc/sudoers.d/servermode && \
+        echo '' && echo 'Done! You can close this window.' || echo 'Setup failed.'
         """
+
+        let escaped = bash.replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+
+        let script = "tell application \"Terminal\"\nactivate\ndo script \"\(escaped)\"\nend tell"
 
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
