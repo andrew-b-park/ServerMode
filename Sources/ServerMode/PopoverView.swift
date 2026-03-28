@@ -42,7 +42,20 @@ struct PopoverView: View {
             // Status
             sectionHeader("Status")
 
-            statusRow("Battery", value: "\(manager.batteryPercent) / \(manager.batteryLimit)")
+            HStack {
+                Text("Battery")
+                    .font(.system(size: 13))
+                Spacer()
+                Text(manager.batteryPercent)
+                    .font(.system(size: 13))
+                if manager.batteryLimit != "—" {
+                    Text("(cap \(manager.batteryLimit))")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 4)
 
             Divider().padding(.horizontal, 8)
 
