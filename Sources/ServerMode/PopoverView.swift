@@ -72,11 +72,26 @@ struct PopoverView: View {
             // Services
             sectionHeader("Services")
 
-            serviceRow("Remote Management", isOn: manager.isRemoteManagementOn) {
-                manager.toggleRemoteManagement()
-            }
-
+            // Remote Management: read-only, click opens Settings
             if manager.isRemoteManagementOn {
+                Button(action: { manager.openSharingSettings() }) {
+                    HStack {
+                        Text("Remote Management")
+                            .font(.system(size: 13))
+                        Spacer()
+                        Text("On")
+                            .font(.system(size: 13))
+                            .foregroundStyle(.green)
+                        Image(systemName: "arrow.up.forward")
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 4)
+
                 lockedServiceRow("Screen Sharing")
             } else {
                 serviceRow("Screen Sharing", isOn: manager.isScreenSharingOn) {

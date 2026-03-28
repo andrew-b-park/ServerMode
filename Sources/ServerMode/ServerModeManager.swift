@@ -197,105 +197,93 @@ final class ServerModeManager {
         case on, off, error
     }
 
-    // MARK: - Toggle Actions
+    // MARK: - Toggle Actions (all run async to avoid beach ball)
+
+    private func runAsync(_ work: @escaping () -> Void) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            work()
+            DispatchQueue.main.async { [weak self] in
+                self?.refreshState()
+            }
+        }
+    }
 
     func toggleServerMode() {
-        if isServerModeOn {
-            turnOffServerMode()
-        } else {
-            turnOnServerMode()
+        let turningOn = !isServerModeOn
+        // Optimistic UI update
+        isServerModeOn = turningOn
+        if turningOn { serverModeStartDate = Date() } else { serverModeStartDate = nil }
+
+        runAsync { [weak self] in
+            let cmd = turningOn
+                ? "/usr/bin/pmset -a sleep 0 disablesleep 1 displaysleep 10 disksleep 0 hibernatemode 0 womp 1 autorestart 1 ttyskeepawake 1 powernap 0 proximitywake 0"
+                : "/usr/bin/pmset -a sleep 1 disablesleep 0 displaysleep 10 disksleep 10 hibernatemode 3 womp 1 autorestart 0 ttyskeepawake 1 powernap 1 proximitywake 1"
+            let result = ShellHelper.run(cmd, sudo: true)
+            if !result.success {
+                DispatchQueue.main.async {
+                    self?.handleCommandFailure(result, context: "pmset")
+                }
+            }
+            DispatchQueue.main.async {
+                self?.persistState()
+            }
         }
     }
-
-    private func turnOnServerMode() {
-        errorMessage = nil
-        let pmsetResult = ShellHelper.run(
-            "/usr/bin/pmset -a sleep 0 disablesleep 1 displaysleep 10 disksleep 0 hibernatemode 0 womp 1 autorestart 1 ttyskeepawake 1 powernap 0 proximitywake 0",
-            sudo: true
-        )
-        if !pmsetResult.success {
-            handleCommandFailure(pmsetResult, context: "pmset ON")
-            refreshState()
-            return
-        }
-        isServerModeOn = true
-        serverModeStartDate = Date()
-        persistState()
-        refreshState()
-    }
-
-    private func turnOffServerMode() {
-        errorMessage = nil
-        let pmsetResult = ShellHelper.run(
-            "/usr/bin/pmset -a sleep 1 disablesleep 0 displaysleep 10 disksleep 10 hibernatemode 3 womp 1 autorestart 0 ttyskeepawake 1 powernap 1 proximitywake 1",
-            sudo: true
-        )
-        if !pmsetResult.success {
-            handleCommandFailure(pmsetResult, context: "pmset OFF")
-        }
-        isServerModeOn = false
-        serverModeStartDate = nil
-        persistState()
-        refreshState()
-    }
-
 
     func toggleScreenSharing() {
-        // Only works when Remote Management is OFF
         guard !isRemoteManagementOn else { return }
-        let result: ShellResult
-        if isScreenSharingOn {
-            result = ShellHelper.run("/bin/launchctl unload -w /System/Library/LaunchDaemons/com.apple.screensharing.plist", sudo: true)
-        } else {
-            result = ShellHelper.run("/bin/launchctl load -w /System/Library/LaunchDaemons/com.apple.screensharing.plist", sudo: true)
+        let turningOn = !isScreenSharingOn
+        isScreenSharingOn = turningOn
+
+        runAsync {
+            let cmd = turningOn
+                ? "/bin/launchctl load -w /System/Library/LaunchDaemons/com.apple.screensharing.plist"
+                : "/bin/launchctl unload -w /System/Library/LaunchDaemons/com.apple.screensharing.plist"
+            let result = ShellHelper.run(cmd, sudo: true)
+            if !result.success {
+                DispatchQueue.main.async { [weak self] in
+                    self?.handleCommandFailure(result, context: "Screen Sharing")
+                }
+            }
         }
-        if !result.success {
-            handleCommandFailure(result, context: "Screen Sharing")
-        }
-        refreshState()
     }
 
     func toggleRemoteLogin() {
-        let result: ShellResult
-        if isRemoteLoginOn {
-            result = ShellHelper.run("/bin/launchctl unload -w /System/Library/LaunchDaemons/ssh.plist", sudo: true)
-        } else {
-            result = ShellHelper.run("/bin/launchctl load -w /System/Library/LaunchDaemons/ssh.plist", sudo: true)
+        let turningOn = !isRemoteLoginOn
+        isRemoteLoginOn = turningOn
+
+        runAsync {
+            let cmd = turningOn
+                ? "/bin/launchctl load -w /System/Library/LaunchDaemons/ssh.plist"
+                : "/bin/launchctl unload -w /System/Library/LaunchDaemons/ssh.plist"
+            let result = ShellHelper.run(cmd, sudo: true)
+            if !result.success {
+                DispatchQueue.main.async { [weak self] in
+                    self?.handleCommandFailure(result, context: "Remote Login")
+                }
+            }
         }
-        if !result.success {
-            handleCommandFailure(result, context: "Remote Login")
-        }
-        refreshState()
     }
 
     func toggleCaffeinate() {
-        if isCaffeinateRunning {
-            stopCaffeinate()
-            isCaffeinateRunning = false
-        } else {
+        let turningOn = !isCaffeinateRunning
+        isCaffeinateRunning = turningOn
+
+        if turningOn {
             startCaffeinate()
+        } else {
+            stopCaffeinate()
         }
         persistState()
-        refreshState()
+        // No async needed — caffeinate is a local process, not a shell command
     }
 
     func openTailscale() {
         ShellHelper.run("/usr/bin/open -a Tailscale")
     }
 
-    func toggleRemoteManagement() {
-        let kickstart = "/System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/Resources/kickstart"
-        let result: ShellResult
-        if isRemoteManagementOn {
-            result = ShellHelper.run("\(kickstart) -deactivate", sudo: true)
-        } else {
-            // Just -activate — no -configure flags to avoid notification/permission prompts
-            result = ShellHelper.run("\(kickstart) -activate", sudo: true)
-        }
-        if !result.success {
-            handleCommandFailure(result, context: "Remote Management")
-        }
-        refreshState()
+    func openSharingSettings() {
+        ShellHelper.run("/usr/bin/open 'x-apple.systempreferences:com.apple.Sharing-Settings.extension'")
     }
 
     private func startCaffeinate() {
