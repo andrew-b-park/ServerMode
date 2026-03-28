@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import SwiftUI
 
@@ -110,9 +111,14 @@ final class ServerModeManager {
     }
 
     private func detectScreenSharing() {
-        // launchctl print system shows: "com.apple.screensharing" => enabled/disabled
+        // On modern macOS, Screen Sharing is controlled by Remote Management
+        // Check launchctl for the screensharing daemon state
         let result = ShellHelper.run("/bin/launchctl print system 2>/dev/null | /usr/bin/grep '\"com.apple.screensharing\"'")
-        isScreenSharingOn = result.success && result.output.contains("enabled")
+        if result.success && !result.output.isEmpty {
+            isScreenSharingOn = result.output.contains("enabled")
+        } else {
+            isScreenSharingOn = false
+        }
     }
 
     private func detectRemoteLogin() {
@@ -228,46 +234,16 @@ final class ServerModeManager {
         stopCaffeinate()
         isCaffeinateRunning = false
 
-        // Disable services if they're on
-        if isScreenSharingOn {
-            toggleScreenSharing()
-        }
-        if isRemoteLoginOn {
-            toggleRemoteLogin()
-        }
-
         isServerModeOn = false
         serverModeStartDate = nil
         persistState()
         refreshState()
     }
 
-    func toggleScreenSharing() {
-        let command: String
-        if isScreenSharingOn {
-            command = "/bin/launchctl unload -w /System/Library/LaunchDaemons/com.apple.screensharing.plist"
-        } else {
-            command = "/bin/launchctl load -w /System/Library/LaunchDaemons/com.apple.screensharing.plist"
+    func openSharingSettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.Sharing-Settings.extension") {
+            NSWorkspace.shared.open(url)
         }
-        let result = ShellHelper.run(command, sudo: true)
-        if !result.success {
-            handleCommandFailure(result, context: "Screen Sharing")
-        }
-        refreshState()
-    }
-
-    func toggleRemoteLogin() {
-        let result: ShellResult
-        if isRemoteLoginOn {
-            // "setremotelogin off" prompts for confirmation — pipe "yes" to it
-            result = ShellHelper.run("echo yes | /usr/sbin/systemsetup -setremotelogin off", sudo: true)
-        } else {
-            result = ShellHelper.run("/usr/sbin/systemsetup -setremotelogin on", sudo: true)
-        }
-        if !result.success {
-            handleCommandFailure(result, context: "Remote Login")
-        }
-        refreshState()
     }
 
     func toggleCaffeinate() {
