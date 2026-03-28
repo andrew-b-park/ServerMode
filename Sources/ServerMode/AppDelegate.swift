@@ -156,15 +156,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             alert.alertStyle = .warning
 
             if alert.runModal() == .alertFirstButtonReturn {
-                // Turn off all services BEFORE removing sudo access
-                if manager.isServerModeOn || manager.isPmsetSleepDisabled {
-                    manager.toggleServerMode()
-                }
-                // Wait for services to stop, then remove sudoers and quit
-                DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-                    self.runSudoersUninstall()
-                    NSApp.terminate(nil)
-                }
+                // Turn off all services synchronously BEFORE removing sudo access
+                turnOffAllServicesSynchronously()
+                runSudoersUninstall()
+                NSApp.terminate(nil)
             }
         } else {
             showFirstLaunchSetup()
@@ -222,6 +217,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         } catch {
             manager.errorMessage = "Setup failed"
+        }
+    }
+
+    private func turnOffAllServicesSynchronously() {
+        // pmset — restore normal sleep
+        if manager.isPmsetSleepDisabled {
+            ShellHelper.run(
+                "/usr/bin/pmset -a sleep 1 disablesleep 0 displaysleep 10 disksleep 10 hibernatemode 3 womp 1 autorestart 0 ttyskeepawake 1 powernap 1 proximitywake 1",
+                sudo: true
+            )
+        }
+        // Caffeinate
+        if manager.isCaffeinateRunning {
+            manager.toggleCaffeinate()
+        }
+        // SSH
+        if manager.isRemoteLoginOn {
+            ShellHelper.run("/bin/launchctl unload -w /System/Library/LaunchDaemons/ssh.plist", sudo: true)
+        }
+        // Remote Management
+        if manager.isRemoteManagementOn {
+            ShellHelper.run(
+                "/System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/Resources/kickstart -deactivate",
+                sudo: true
+            )
+        }
+        // Tailscale
+        if manager.tailscaleStatus == "Connected" {
+            ShellHelper.run("/usr/bin/killall Tailscale")
         }
     }
 
