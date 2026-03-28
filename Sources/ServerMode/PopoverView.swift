@@ -72,17 +72,8 @@ struct PopoverView: View {
             // Services
             sectionHeader("Services")
 
-            serviceRow("Remote Management", isOn: manager.isRemoteManagementOn) {
+            serviceRow("Screen Sharing", isOn: manager.isRemoteManagementOn) {
                 manager.toggleRemoteManagement()
-            }
-
-            // Screen Sharing — locked when Remote Management is on
-            if manager.isScreenSharingLocked {
-                lockedRow("Screen Sharing")
-            } else {
-                serviceRow("Screen Sharing", isOn: manager.isScreenSharingOn) {
-                    manager.toggleScreenSharing()
-                }
             }
 
             serviceRow("Remote Login (SSH)", isOn: manager.isRemoteLoginOn) {
@@ -150,20 +141,4 @@ struct PopoverView: View {
         .padding(.vertical, 3)
     }
 
-    private func lockedRow(_ name: String) -> some View {
-        HStack {
-            Text(name)
-                .font(.system(size: 13))
-                .foregroundStyle(.secondary)
-            Spacer()
-            Toggle("", isOn: .constant(true))
-                .toggleStyle(.switch)
-                .labelsHidden()
-                .controlSize(.small)
-                .disabled(true)
-                .opacity(0.5)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 3)
-    }
 }

@@ -7,7 +7,6 @@ final class ServerModeManager {
     // MARK: - Published State
     var isServerModeOn = false
     var isCaffeinateRunning = false
-    var isScreenSharingOn = false
     var isRemoteManagementOn = false
     var isRemoteLoginOn = false
     var tailscaleStatus = "Unknown"
@@ -17,8 +16,6 @@ final class ServerModeManager {
     var serverModeStartDate: Date?
     var needsSudoSetup = false
 
-    /// Screen Sharing is locked when Remote Management is ON
-    var isScreenSharingLocked: Bool { isRemoteManagementOn }
 
     // MARK: - Internal
     private var caffeinatePID: Int32?
@@ -75,7 +72,6 @@ final class ServerModeManager {
         detectServerMode()
         detectCaffeinate()
         detectRemoteManagement()
-        detectScreenSharing()
         detectRemoteLogin()
         detectTailscale()
         detectBattery()
@@ -113,18 +109,12 @@ final class ServerModeManager {
     }
 
     private func detectRemoteManagement() {
-        // Remote Management runs via ARDAgent — check if it's active
-        let result = ShellHelper.run("/usr/bin/pgrep -x ARDAgent")
-        isRemoteManagementOn = result.success && !result.output.isEmpty
-    }
-
-    private func detectScreenSharing() {
-        let result = ShellHelper.run("/bin/launchctl print system 2>/dev/null | /usr/bin/grep '\"com.apple.screensharing\"'")
-        if result.success && !result.output.isEmpty {
-            isScreenSharingOn = result.output.contains("enabled")
-        } else {
-            isScreenSharingOn = false
-        }
+        // Screen Sharing and Remote Management are the same service on modern macOS
+        // Check both: ARDAgent process and screensharing daemon
+        let ardResult = ShellHelper.run("/usr/bin/pgrep -x ARDAgent")
+        let ssResult = ShellHelper.run("/bin/launchctl print system 2>/dev/null | /usr/bin/grep '\"com.apple.screensharing\"'")
+        let ssEnabled = ssResult.success && ssResult.output.contains("enabled")
+        isRemoteManagementOn = (ardResult.success && !ardResult.output.isEmpty) || ssEnabled
     }
 
     private func detectRemoteLogin() {
@@ -238,20 +228,6 @@ final class ServerModeManager {
         refreshState()
     }
 
-    func toggleScreenSharing() {
-        guard !isScreenSharingLocked else { return }
-        let kickstart = "/System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/Resources/kickstart"
-        let result: ShellResult
-        if isScreenSharingOn {
-            result = ShellHelper.run("\(kickstart) -deactivate -configure -access -off", sudo: true)
-        } else {
-            result = ShellHelper.run("\(kickstart) -activate -configure -access -on -restart -agent -privs -all", sudo: true)
-        }
-        if !result.success {
-            handleCommandFailure(result, context: "Screen Sharing")
-        }
-        refreshState()
-    }
 
     func toggleRemoteLogin() {
         let result: ShellResult
@@ -287,7 +263,8 @@ final class ServerModeManager {
         if isRemoteManagementOn {
             result = ShellHelper.run("\(kickstart) -deactivate -configure -access -off", sudo: true)
         } else {
-            result = ShellHelper.run("\(kickstart) -activate -configure -access -on -restart -agent -privs -all", sudo: true)
+            // Don't use -restart -agent to avoid triggering notification permission prompts
+            result = ShellHelper.run("\(kickstart) -activate -configure -access -on -privs -all", sudo: true)
         }
         if !result.success {
             handleCommandFailure(result, context: "Remote Management")
