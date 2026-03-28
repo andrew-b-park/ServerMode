@@ -20,7 +20,7 @@ final class ServerModeManager {
 
     /// Server Mode is ON when ALL core services are active
     var isServerModeOn: Bool {
-        isPmsetSleepDisabled && isRemoteManagementOn && isRemoteLoginOn && isCaffeinateRunning
+        isPmsetSleepDisabled && isRemoteManagementOn && isRemoteLoginOn && isCaffeinateRunning && tailscaleStatus == "Connected"
     }
 
     // MARK: - Internal
@@ -236,6 +236,11 @@ final class ServerModeManager {
                 if !rm.success { self.handleCommandFailure(rm, context: "Remote Management") }
             }
 
+            // Tailscale — open app to start
+            if self.tailscaleStatus != "Connected" {
+                ShellHelper.run("/usr/bin/open -a Tailscale")
+            }
+
             self.serverModeStartDate = Date()
             self.persistState()
             self.refreshState()
@@ -272,6 +277,11 @@ final class ServerModeManager {
                 let rm = ShellHelper.run("\(kickstart) -deactivate", sudo: true)
                 DispatchQueue.main.async { self.isRemoteManagementToggling = false }
                 if !rm.success { self.handleCommandFailure(rm, context: "Remote Management") }
+            }
+
+            // Tailscale — quit app to stop
+            if self.tailscaleStatus == "Connected" {
+                ShellHelper.run("/usr/bin/osascript -e 'tell application \"Tailscale\" to quit'")
             }
 
             self.serverModeStartDate = nil
