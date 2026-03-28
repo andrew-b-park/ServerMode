@@ -72,24 +72,16 @@ struct PopoverView: View {
             // Services
             sectionHeader("Services")
 
-            // Remote Management — click to open Settings (kickstart causes admin prompts)
-            Button(action: { manager.openRemoteManagementSettings() }) {
-                HStack {
-                    Text("Remote Management")
-                        .font(.system(size: 13))
-                    Spacer()
-                    Text(manager.isRemoteManagementOn ? "On" : "Off")
-                        .font(.system(size: 13))
-                        .foregroundStyle(manager.isRemoteManagementOn ? .green : .secondary)
-                    Image(systemName: "arrow.up.forward")
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(.tertiary)
-                }
-                .contentShape(Rectangle())
+            serviceRow("Remote Management", isOn: manager.isRemoteManagementOn) {
+                manager.toggleRemoteManagement()
             }
-            .buttonStyle(.plain)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 3)
+            .disabled(manager.isRemoteManagementToggling)
+
+            Text("macOS will ask to confirm")
+                .font(.system(size: 10))
+                .foregroundStyle(.tertiary)
+                .padding(.leading, 14)
+                .padding(.bottom, 2)
 
             // Screen Sharing — locked when RM is on, toggleable when off
             if manager.isRemoteManagementOn {

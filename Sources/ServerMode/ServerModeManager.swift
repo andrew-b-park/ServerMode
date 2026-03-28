@@ -16,6 +16,7 @@ final class ServerModeManager {
     var errorMessage: String?
     var serverModeStartDate: Date?
     var needsSudoSetup = false
+    var isRemoteManagementToggling = false
 
 
     // MARK: - Internal
@@ -259,6 +260,34 @@ final class ServerModeManager {
     private func runInBackground(_ work: @escaping () -> Void) {
         DispatchQueue.global(qos: .userInitiated).async {
             work()
+        }
+    }
+
+    func toggleRemoteManagement() {
+        let turnOn = !isRemoteManagementOn
+        isRemoteManagementToggling = true
+        isRemoteManagementOn = turnOn  // Optimistic UI
+        runInBackground {
+            let kickstart = "/System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/Resources/kickstart"
+            let result: ShellResult
+            if turnOn {
+                result = ShellHelper.run("\(kickstart) -activate", sudo: true)
+            } else {
+                result = ShellHelper.run("\(kickstart) -deactivate", sudo: true)
+            }
+            DispatchQueue.main.async {
+                self.isRemoteManagementToggling = false
+                if !result.success {
+                    self.isRemoteManagementOn = !turnOn  // Revert
+                    self.errorMessage = "Remote Management: denied"
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+                        if self.errorMessage == "Remote Management: denied" {
+                            self.errorMessage = nil
+                        }
+                    }
+                }
+                self.refreshState()
+            }
         }
     }
 
