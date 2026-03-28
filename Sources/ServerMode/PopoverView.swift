@@ -76,22 +76,8 @@ struct PopoverView: View {
                 manager.toggleRemoteManagement()
             }
 
-            // Screen Sharing: locked (faded) when Remote Management is ON
             if manager.isRemoteManagementOn {
-                HStack {
-                    Text("Screen Sharing")
-                        .font(.system(size: 13))
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Toggle("", isOn: .constant(true))
-                        .toggleStyle(.switch)
-                        .labelsHidden()
-                        .controlSize(.small)
-                        .disabled(true)
-                        .opacity(0.4)
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 3)
+                lockedServiceRow("Screen Sharing")
             } else {
                 serviceRow("Screen Sharing", isOn: manager.isScreenSharingOn) {
                     manager.toggleScreenSharing()
@@ -144,6 +130,23 @@ struct PopoverView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 4)
+    }
+
+    private func lockedServiceRow(_ name: String) -> some View {
+        HStack {
+            Text(name)
+                .font(.system(size: 13))
+                .opacity(0.5)
+            Spacer()
+            Toggle("", isOn: .constant(true))
+                .toggleStyle(.switch)
+                .labelsHidden()
+                .controlSize(.small)
+                .disabled(true)
+                .opacity(0.5)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 3)
     }
 
     private func serviceRow(_ name: String, isOn: Bool, action: @escaping () -> Void) -> some View {

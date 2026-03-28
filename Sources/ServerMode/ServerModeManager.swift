@@ -280,17 +280,17 @@ final class ServerModeManager {
     }
 
     func openTailscale() {
-        NSWorkspace.shared.open(URL(fileURLWithPath: "/Applications/Tailscale.app"))
+        ShellHelper.run("/usr/bin/open -a Tailscale")
     }
 
     func toggleRemoteManagement() {
         let kickstart = "/System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/Resources/kickstart"
         let result: ShellResult
         if isRemoteManagementOn {
-            result = ShellHelper.run("\(kickstart) -deactivate -configure -access -off", sudo: true)
+            result = ShellHelper.run("\(kickstart) -deactivate", sudo: true)
         } else {
-            // Don't use -restart -agent to avoid triggering notification permission prompts
-            result = ShellHelper.run("\(kickstart) -activate -configure -access -on -privs -all", sudo: true)
+            // Just -activate — no -configure flags to avoid notification/permission prompts
+            result = ShellHelper.run("\(kickstart) -activate", sudo: true)
         }
         if !result.success {
             handleCommandFailure(result, context: "Remote Management")
