@@ -128,14 +128,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func runSudoersSetup() {
-        // Use "do shell script ... with administrator privileges" for native macOS password dialog
-        let sudoersContent = [
+        // Write sudoers content to a temp file, then move it with admin privileges
+        let lines = [
             "%admin ALL=(ALL) NOPASSWD: /usr/bin/pmset",
             "%admin ALL=(ALL) NOPASSWD: /bin/launchctl",
             "%admin ALL=(ALL) NOPASSWD: /System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/Resources/kickstart"
-        ].joined(separator: "\\n")
+        ]
+        let content = lines.joined(separator: "\n") + "\n"
+        let tmpPath = NSTemporaryDirectory() + "servermode_sudoers"
 
-        let shellCmd = "printf '\(sudoersContent)\\n' > /etc/sudoers.d/servermode && chmod 440 /etc/sudoers.d/servermode"
+        do {
+            try content.write(toFile: tmpPath, atomically: true, encoding: .utf8)
+        } catch {
+            manager.errorMessage = "Setup failed: couldn't write temp file"
+            return
+        }
+
+        let shellCmd = "cp \(tmpPath) /etc/sudoers.d/servermode && chmod 440 /etc/sudoers.d/servermode && rm -f \(tmpPath)"
         let script = "do shell script \"\(shellCmd)\" with administrator privileges"
 
         let process = Process()
@@ -147,6 +156,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             process.waitUntilExit()
             if process.terminationStatus == 0 {
                 manager.refreshState()
+            } else {
+                manager.errorMessage = "Setup failed"
             }
         } catch {
             manager.errorMessage = "Setup failed"
