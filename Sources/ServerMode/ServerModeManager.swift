@@ -5,7 +5,7 @@ import SwiftUI
 @Observable
 final class ServerModeManager {
     // MARK: - Published State
-    var isServerModeOn = false
+    var isPmsetSleepDisabled = false
     var isCaffeinateRunning = false
     var isScreenSharingOn = false
     var isRemoteManagementOn = false
@@ -18,6 +18,10 @@ final class ServerModeManager {
     var needsSudoSetup = false
     var isRemoteManagementToggling = false
 
+    /// Server Mode is ON when ALL core services are active
+    var isServerModeOn: Bool {
+        isPmsetSleepDisabled && isRemoteManagementOn && isRemoteLoginOn && isCaffeinateRunning
+    }
 
     // MARK: - Internal
     private var caffeinatePID: Int32?
@@ -71,28 +75,27 @@ final class ServerModeManager {
     // MARK: - State Detection
 
     func refreshState() {
-        detectServerMode()
+        detectPmset()
         detectCaffeinate()
         detectRemoteManagement()
         detectScreenSharing()
         detectRemoteLogin()
         detectTailscale()
         detectBattery()
-    }
-
-    private func detectServerMode() {
-        let result = ShellHelper.run("/usr/bin/pmset -g")
-        if result.success {
-            let output = result.output
-            isServerModeOn = output.range(of: #"(?i)sleepdisabled\s+1"#, options: .regularExpression) != nil
-        }
-        // Sync uptime tracking
-        if isServerModeOn && serverModeStartDate == nil {
+        // Sync uptime tracking based on sleep prevention
+        if isPmsetSleepDisabled && serverModeStartDate == nil {
             serverModeStartDate = Date()
             persistState()
-        } else if !isServerModeOn && serverModeStartDate != nil {
+        } else if !isPmsetSleepDisabled && serverModeStartDate != nil {
             serverModeStartDate = nil
             persistState()
+        }
+    }
+
+    private func detectPmset() {
+        let result = ShellHelper.run("/usr/bin/pmset -g")
+        if result.success {
+            isPmsetSleepDisabled = result.output.range(of: #"(?i)sleepdisabled\s+1"#, options: .regularExpression) != nil
         }
     }
 
@@ -149,17 +152,14 @@ final class ServerModeManager {
         let result = ShellHelper.run("/usr/bin/pmset -g batt")
         if result.success {
             let output = result.output
-            // Parse current percentage
             if let range = output.range(of: #"\d+%"#, options: .regularExpression) {
                 batteryPercent = String(output[range])
             }
-            // Infer charge limit: if on AC and "not charging", current % is the limit
             let onAC = output.contains("AC attached") || output.contains("AC Power")
             let notCharging = output.contains("not charging")
             if onAC && notCharging {
                 batteryLimit = batteryPercent
             } else if onAC && output.contains("charging") {
-                // Charging — limit is higher than current, show as "—" (unknown)
                 if batteryLimit == "—" || batteryLimit == batteryPercent {
                     batteryLimit = "—"
                 }
@@ -186,33 +186,101 @@ final class ServerModeManager {
 
     var menuBarState: MenuBarState {
         if errorMessage != nil { return .error }
-        if isServerModeOn && tailscaleStatus == "Disconnected" { return .error }
-        return isServerModeOn ? .on : .off
+        if isPmsetSleepDisabled && tailscaleStatus == "Disconnected" { return .error }
+        return isPmsetSleepDisabled ? .on : .off
     }
 
     enum MenuBarState: Equatable {
         case on, off, error
     }
 
-    // MARK: - Toggle Actions
+    // MARK: - Master Toggle
 
     func toggleServerMode() {
         let turnOn = !isServerModeOn
+        if turnOn {
+            turnOnEverything()
+        } else {
+            turnOffEverything()
+        }
+    }
+
+    private func turnOnEverything() {
+        errorMessage = nil
+        let kickstart = "/System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/Resources/kickstart"
+
+        // Start caffeinate immediately (no shell needed)
+        if !isCaffeinateRunning {
+            startCaffeinate()
+        }
+
         runInBackground {
-            self.errorMessage = nil
-            let cmd = turnOn
-                ? "/usr/bin/pmset -a sleep 0 disablesleep 1 displaysleep 10 disksleep 0 hibernatemode 0 womp 1 autorestart 1 ttyskeepawake 1 powernap 0 proximitywake 0"
-                : "/usr/bin/pmset -a sleep 1 disablesleep 0 displaysleep 10 disksleep 10 hibernatemode 3 womp 1 autorestart 0 ttyskeepawake 1 powernap 1 proximitywake 1"
-            let result = ShellHelper.run(cmd, sudo: true)
-            if !result.success {
-                self.handleCommandFailure(result, context: "pmset")
+            // pmset
+            let pmset = ShellHelper.run(
+                "/usr/bin/pmset -a sleep 0 disablesleep 1 displaysleep 10 disksleep 0 hibernatemode 0 womp 1 autorestart 1 ttyskeepawake 1 powernap 0 proximitywake 0",
+                sudo: true
+            )
+            if !pmset.success { self.handleCommandFailure(pmset, context: "pmset") }
+
+            // SSH
+            if !self.isRemoteLoginOn {
+                let ssh = ShellHelper.run("/bin/launchctl load -w /System/Library/LaunchDaemons/ssh.plist", sudo: true)
+                if !ssh.success { self.handleCommandFailure(ssh, context: "SSH") }
             }
-            self.isServerModeOn = turnOn
-            self.serverModeStartDate = turnOn ? Date() : nil
+
+            // Remote Management (may trigger macOS prompt)
+            if !self.isRemoteManagementOn {
+                self.isRemoteManagementToggling = true
+                let rm = ShellHelper.run("\(kickstart) -activate", sudo: true)
+                DispatchQueue.main.async { self.isRemoteManagementToggling = false }
+                if !rm.success { self.handleCommandFailure(rm, context: "Remote Management") }
+            }
+
+            self.serverModeStartDate = Date()
             self.persistState()
             self.refreshState()
         }
     }
+
+    private func turnOffEverything() {
+        errorMessage = nil
+        let kickstart = "/System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/Resources/kickstart"
+
+        // Stop caffeinate immediately
+        if isCaffeinateRunning {
+            stopCaffeinate()
+            isCaffeinateRunning = false
+        }
+
+        runInBackground {
+            // pmset
+            let pmset = ShellHelper.run(
+                "/usr/bin/pmset -a sleep 1 disablesleep 0 displaysleep 10 disksleep 10 hibernatemode 3 womp 1 autorestart 0 ttyskeepawake 1 powernap 1 proximitywake 1",
+                sudo: true
+            )
+            if !pmset.success { self.handleCommandFailure(pmset, context: "pmset") }
+
+            // SSH
+            if self.isRemoteLoginOn {
+                let ssh = ShellHelper.run("/bin/launchctl unload -w /System/Library/LaunchDaemons/ssh.plist", sudo: true)
+                if !ssh.success { self.handleCommandFailure(ssh, context: "SSH") }
+            }
+
+            // Remote Management
+            if self.isRemoteManagementOn {
+                self.isRemoteManagementToggling = true
+                let rm = ShellHelper.run("\(kickstart) -deactivate", sudo: true)
+                DispatchQueue.main.async { self.isRemoteManagementToggling = false }
+                if !rm.success { self.handleCommandFailure(rm, context: "Remote Management") }
+            }
+
+            self.serverModeStartDate = nil
+            self.persistState()
+            self.refreshState()
+        }
+    }
+
+    // MARK: - Individual Toggles
 
     func toggleScreenSharing() {
         guard !isRemoteManagementOn else { return }
@@ -253,16 +321,6 @@ final class ServerModeManager {
         persistState()
     }
 
-    func openTailscale() {
-        ShellHelper.run("/usr/bin/open -a Tailscale")
-    }
-
-    private func runInBackground(_ work: @escaping () -> Void) {
-        DispatchQueue.global(qos: .userInitiated).async {
-            work()
-        }
-    }
-
     func toggleRemoteManagement() {
         let turnOn = !isRemoteManagementOn
         isRemoteManagementToggling = true
@@ -291,8 +349,16 @@ final class ServerModeManager {
         }
     }
 
-    func openRemoteManagementSettings() {
-        ShellHelper.run("/usr/bin/open 'x-apple.systempreferences:com.apple.Sharing-Settings.extension'")
+    func openTailscale() {
+        ShellHelper.run("/usr/bin/open -a Tailscale")
+    }
+
+    // MARK: - Helpers
+
+    private func runInBackground(_ work: @escaping () -> Void) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            work()
+        }
     }
 
     private func startCaffeinate() {

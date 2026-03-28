@@ -90,6 +90,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .medium)
         if let original = NSImage(systemSymbolName: symbolName, accessibilityDescription: "ServerMode")?.withSymbolConfiguration(config) {
             // Fixed-size canvas — center the symbol so switching variants doesn't shift
+            // No extra padding — match other menu bar icons
             let fixedImage = NSImage(size: canvas, flipped: false) { _ in
                 let x = (canvas.width - original.size.width) / 2
                 let y = (canvas.height - original.size.height) / 2
@@ -99,6 +100,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             fixedImage.isTemplate = true
             button.image = fixedImage
         }
+        // Remove any title to prevent extra spacing
+        button.title = ""
         button.imagePosition = .imageOnly
     }
 
