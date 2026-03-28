@@ -150,18 +150,20 @@ final class ServerModeManager {
     private func detectBattery() {
         let result = ShellHelper.run("/usr/bin/pmset -g batt")
         if result.success {
-            if let range = result.output.range(of: #"\d+%"#, options: .regularExpression) {
-                batteryPercent = String(result.output[range])
+            let output = result.output
+            // Parse current percentage
+            if let range = output.range(of: #"\d+%"#, options: .regularExpression) {
+                batteryPercent = String(output[range])
             }
-        }
-        let limitResult = ShellHelper.run("/usr/sbin/system_profiler SPPowerDataType 2>/dev/null")
-        if limitResult.success {
-            for line in limitResult.output.components(separatedBy: "\n") {
-                if line.lowercased().contains("charge limit") || line.lowercased().contains("charging level limit") {
-                    let parts = line.components(separatedBy: ":")
-                    if parts.count >= 2 {
-                        batteryLimit = parts[1].trimmingCharacters(in: .whitespaces)
-                    }
+            // Infer charge limit: if on AC and "not charging", current % is the limit
+            let onAC = output.contains("AC attached") || output.contains("AC Power")
+            let notCharging = output.contains("not charging")
+            if onAC && notCharging {
+                batteryLimit = batteryPercent
+            } else if onAC && output.contains("charging") {
+                // Charging — limit is higher than current, show as "—" (unknown)
+                if batteryLimit == "—" || batteryLimit == batteryPercent {
+                    batteryLimit = "—"
                 }
             }
         }
@@ -276,7 +278,21 @@ final class ServerModeManager {
     }
 
     func openTailscale() {
-        NSWorkspace.shared.open(URL(string: "tailscale://")!)
+        NSWorkspace.shared.open(URL(fileURLWithPath: "/Applications/Tailscale.app"))
+    }
+
+    func toggleRemoteManagement() {
+        let kickstart = "/System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/Resources/kickstart"
+        let result: ShellResult
+        if isRemoteManagementOn {
+            result = ShellHelper.run("\(kickstart) -deactivate -configure -access -off", sudo: true)
+        } else {
+            result = ShellHelper.run("\(kickstart) -activate -configure -access -on -restart -agent -privs -all", sudo: true)
+        }
+        if !result.success {
+            handleCommandFailure(result, context: "Remote Management")
+        }
+        refreshState()
     }
 
     private func startCaffeinate() {

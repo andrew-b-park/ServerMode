@@ -72,9 +72,8 @@ struct PopoverView: View {
             // Services
             sectionHeader("Services")
 
-            // Remote Management — read-only indicator
-            if manager.isRemoteManagementOn {
-                statusRow("Remote Management", value: "On", color: .green)
+            serviceRow("Remote Management", isOn: manager.isRemoteManagementOn) {
+                manager.toggleRemoteManagement()
             }
 
             // Screen Sharing — locked when Remote Management is on
