@@ -25,14 +25,26 @@ Each service can also be toggled individually. Turning off any single service wh
 
 ## Install
 
+### Build from source
+
 ```bash
-git clone https://github.com/yourusername/ServerMode.git
+git clone https://github.com/andrew-b-park/ServerMode.git
 cd ServerMode
 ./bundle.sh
 cp -r ServerMode.app /Applications/
 ```
 
-On first launch, the app will prompt for your admin password to set up passwordless sudo rules for `pmset`, `launchctl`, and `kickstart`. This is a one-time setup.
+### Copy from another Mac
+
+If copying `ServerMode.app` from another Mac (AirDrop, USB, etc.), macOS will block it as "damaged" because it's unsigned. Run this on the target Mac:
+
+```bash
+xattr -cr /Applications/ServerMode.app
+```
+
+### First launch
+
+The app will prompt for your admin password to set up passwordless sudo rules for `pmset`, `launchctl`, and `kickstart`. This is a one-time setup.
 
 To auto-start on login: System Settings > General > Login Items > add ServerMode.
 
